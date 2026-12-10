@@ -8,15 +8,30 @@ import { AuthModal, UserButton } from "@/components/auth";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Spinner } from "@/components/Spinner";
 import { ShiftsTable } from "@/components/shifts/ShiftsTable";
+import { MemberSeasonSelector } from "@/components/MemberSeasonSelector";
+import { Id } from "../../../convex/_generated/dataModel";
 
-function PublishedSchedule() {
-  const schedule = useQuery(api.shifts.getPublished);
+function PublishedSchedule({ seasonId }: { seasonId?: Id<"seasons"> }) {
+  const schedule = useQuery(
+    api.shifts.getPublished,
+    seasonId ? { seasonId } : {}
+  );
+  const config = useQuery(
+    api.config.getConfig,
+    seasonId ? { seasonId } : {}
+  );
   if (schedule === undefined) return <Spinner />;
   if (schedule === null) {
     return (
       <div className="rounded-2xl bg-white/5 p-8 text-center ring-1 ring-white/10">
-        <h2 className="text-xl font-semibold text-white">Schedule coming soon</h2>
-        <p className="mt-2 text-slate-400">Ops has not published the camp shifts yet.</p>
+        <h2 className="text-xl font-semibold text-white">
+          {seasonId ? "No published schedule for this season" : "Schedule coming soon"}
+        </h2>
+        <p className="mt-2 text-slate-400">
+          {seasonId
+            ? "There is no archived shift schedule saved for this season."
+            : "Ops has not published the camp shifts yet."}
+        </p>
       </div>
     );
   }
@@ -25,12 +40,13 @@ function PublishedSchedule() {
       <p className="mb-4 text-xs text-slate-500">
         Published {new Date(schedule.publishedAt).toLocaleString()}
       </p>
-      <ShiftsTable rows={schedule.rows} />
+      <ShiftsTable rows={schedule.rows} seasonYear={config?.year} />
     </>
   );
 }
 
 export default function ShiftsPage() {
+  const [selectedSeasonId, setSelectedSeasonId] = useState<Id<"seasons"> | undefined>(undefined);
   const [showAuthModal, setShowAuthModal] = useState(false);
   return (
     <main className="min-h-screen py-12 sm:py-16">
@@ -62,7 +78,12 @@ export default function ShiftsPage() {
           </div>
         </Unauthenticated>
         <Authenticated>
-          <ErrorBoundary><PublishedSchedule /></ErrorBoundary>
+          <MemberSeasonSelector
+            selectedSeasonId={selectedSeasonId}
+            onSelect={setSelectedSeasonId}
+            pastSeasonNote="archived shift schedule"
+          />
+          <ErrorBoundary><PublishedSchedule seasonId={selectedSeasonId} /></ErrorBoundary>
         </Authenticated>
       </div>
       <AuthModal isOpen={showAuthModal} onClose={() => setShowAuthModal(false)} redirectTo="/shifts" />

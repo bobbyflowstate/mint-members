@@ -69,6 +69,7 @@ export function SectionCard({
   saveState,
   error,
   onSave,
+  readOnly = false,
   children,
 }: {
   title: string;
@@ -77,10 +78,12 @@ export function SectionCard({
   saveState: SaveState;
   error: string | null;
   onSave: () => Promise<void> | void;
+  readOnly?: boolean;
   children: ReactNode;
 }) {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (readOnly) return;
     void onSave();
   };
 
@@ -107,20 +110,26 @@ export function SectionCard({
         )}
       </div>
 
-      <div className="mt-5 space-y-4">{children}</div>
+      <fieldset disabled={readOnly} className="mt-5 space-y-4 disabled:opacity-80">
+        {children}
+      </fieldset>
 
-      {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
-      {saveState === "saved" && !error && (
-        <p className="mt-4 text-sm text-emerald-400">Saved.</p>
+      {!readOnly && (
+        <>
+          {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
+          {saveState === "saved" && !error && (
+            <p className="mt-4 text-sm text-emerald-400">Saved.</p>
+          )}
+
+          <button
+            type="submit"
+            disabled={saveState === "saving"}
+            className="mt-5 rounded-lg bg-emerald-500 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-400 transition-all disabled:cursor-not-allowed disabled:bg-emerald-700"
+          >
+            {saveState === "saving" ? "Saving..." : "Save"}
+          </button>
+        </>
       )}
-
-      <button
-        type="submit"
-        disabled={saveState === "saving"}
-        className="mt-5 rounded-lg bg-emerald-500 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-400 transition-all disabled:cursor-not-allowed disabled:bg-emerald-700"
-      >
-        {saveState === "saving" ? "Saving..." : "Save"}
-      </button>
     </form>
   );
 }

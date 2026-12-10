@@ -39,12 +39,13 @@ export function ApplicationForm() {
   const [submissionResult, setSubmissionResult] = useState<SubmissionResult | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   
-  const config = useQuery(api.config.getConfig);
+  const config = useQuery(api.config.getConfig, {});
   const currentUser = useQuery(api.users.currentUser);
+  const prefill = useQuery(api.applications.getPrefillForActiveSeason);
   const createApplication = useMutation(api.applications.createDraftApplication);
 
-  // Show loading while config or user loads
-  if (!config || currentUser === undefined) {
+  // Show loading while config, user, or returning-member prefill loads
+  if (!config || currentUser === undefined || prefill === undefined) {
     return (
       <div className="flex items-center justify-center py-12">
         <div className="animate-spin h-8 w-8 border-2 border-emerald-500 border-t-transparent rounded-full" />
@@ -61,6 +62,7 @@ export function ApplicationForm() {
       config={config as AppConfig}
       content={content}
       userEmail={userEmail}
+      prefill={prefill}
       paymentsEnabled={paymentsEnabled}
       submissionResult={submissionResult}
       setSubmissionResult={setSubmissionResult}
@@ -71,10 +73,21 @@ export function ApplicationForm() {
   );
 }
 
+type PrefillData = {
+  sourceYear: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  dietaryPreference: string;
+  allergyFlag: boolean;
+  allergyNotes?: string;
+} | null;
+
 function ApplicationFormInner({ 
   config, 
   content, 
   userEmail,
+  prefill,
   paymentsEnabled,
   submissionResult, 
   setSubmissionResult, 
@@ -85,6 +98,7 @@ function ApplicationFormInner({
   config: AppConfig;
   content: ReturnType<typeof getLandingContent>;
   userEmail: string;
+  prefill: PrefillData;
   paymentsEnabled: boolean;
   submissionResult: SubmissionResult | null;
   setSubmissionResult: (result: SubmissionResult | null) => void;
@@ -100,12 +114,16 @@ function ApplicationFormInner({
     formState: { errors, isSubmitting },
   } = useForm<FormData>({
     defaultValues: {
+      firstName: prefill?.firstName ?? "",
+      lastName: prefill?.lastName ?? "",
+      phone: prefill?.phone ?? "",
       arrival: "",
       arrivalTime: "",
       departure: "",
       departureTime: "",
-      dietaryPreference: "omnivore",
-      allergyFlag: false,
+      dietaryPreference: prefill?.dietaryPreference ?? "omnivore",
+      allergyFlag: prefill?.allergyFlag ?? false,
+      allergyNotes: prefill?.allergyNotes ?? "",
     },
   });
 
@@ -215,6 +233,17 @@ function ApplicationFormInner({
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
+      {prefill && (
+        <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+          <p className="font-semibold text-emerald-300">
+            Welcome back! We pre-filled your info from {prefill.sourceYear}.
+          </p>
+          <p className="mt-1 text-xs text-emerald-200/80">
+            Please review your contact &amp; dietary info, update anything that changed, and select your {content.year} arrival and departure dates.
+          </p>
+        </div>
+      )}
+
       {submitError && (
         <div className="rounded-lg bg-red-500/10 border border-red-500/20 p-4">
           <p className="text-sm text-red-400">{submitError}</p>
@@ -386,7 +415,6 @@ function PhoneField({ control, error }: PhoneFieldProps) {
     <Controller
       name="phone"
       control={control}
-      defaultValue=""
       rules={{
         required: "Phone number is required",
         pattern: {

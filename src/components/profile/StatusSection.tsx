@@ -20,6 +20,7 @@ function TravelDateRow({
   date,
   time,
   editing,
+  readOnly,
   onEdit,
   onDateChange,
   onTimeChange,
@@ -29,12 +30,13 @@ function TravelDateRow({
   date: string;
   time: ArrivalDepartureTime;
   editing: boolean;
+  readOnly?: boolean;
   onEdit: () => void;
   onDateChange: (value: string) => void;
   onTimeChange: (value: ArrivalDepartureTime) => void;
   content: LandingContent;
 }) {
-  if (!editing) {
+  if (!editing || readOnly) {
     return (
       <div>
         <p className="mb-2 block text-sm font-medium leading-6 text-slate-200">{label}</p>
@@ -42,13 +44,15 @@ function TravelDateRow({
           <span>
             {formatDateWithWeekday(date)} · {time}
           </span>
-          <button
-            type="button"
-            onClick={onEdit}
-            className="rounded-md bg-white/10 px-3 py-1 text-xs font-medium text-white hover:bg-white/20 transition-all"
-          >
-            Edit
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="rounded-md bg-white/10 px-3 py-1 text-xs font-medium text-white hover:bg-white/20 transition-all"
+            >
+              Edit
+            </button>
+          )}
         </div>
       </div>
     );
@@ -79,10 +83,12 @@ export function StatusSection({
   data,
   content,
   complete,
+  readOnly = false,
 }: {
   data: ProfileData;
   content: LandingContent;
   complete: boolean;
+  readOnly?: boolean;
 }) {
   const saveStatus = useMutation(api.attendeeProfiles.saveStatus);
   const { state, error, run, markDirty } = useSaveState();
@@ -130,6 +136,7 @@ export function StatusSection({
       saveState={state}
       error={error}
       onSave={handleSave}
+      readOnly={readOnly}
     >
       <Field
         label="Do you have your ticket?"
@@ -151,6 +158,7 @@ export function StatusSection({
         date={arrival}
         time={arrivalTime}
         editing={editingArrival}
+        readOnly={readOnly}
         onEdit={() => setEditingArrival(true)}
         onDateChange={(value) => {
           setArrival(value);
@@ -168,6 +176,7 @@ export function StatusSection({
         date={departure}
         time={departureTime}
         editing={editingDeparture}
+        readOnly={readOnly}
         onEdit={() => setEditingDeparture(true)}
         onDateChange={(value) => {
           setDeparture(value);

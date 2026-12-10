@@ -26,6 +26,7 @@ export interface AppConfig {
  */
 export interface LandingContent {
   campName: string;
+  year: string;
   heroTitle: string;
   heroSubtitle: string;
   
@@ -102,6 +103,7 @@ export function getLandingContent(config: AppConfig): LandingContent {
   
   return {
     campName: config.campName,
+    year,
     heroTitle: `Join ${config.campName} at Burning Man ${year}`,
     heroSubtitle: "Reserve your spot at DeMentha and join our minty oasis in Black Rock City.",
     

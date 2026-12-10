@@ -49,9 +49,9 @@ function getInviteStatusClasses(status: string) {
  * live on /profile.
  */
 export function SponsorNewbieForm() {
-  const details = useQuery(api.confirmedMembers.getMine);
-  const config = useQuery(api.config.getConfig);
-  const invites = useQuery(api.newbieInvites.listMine);
+  const details = useQuery(api.confirmedMembers.getMine, {});
+  const config = useQuery(api.config.getConfig, {});
+  const invites = useQuery(api.newbieInvites.listMine, {});
   const submitInvite = useMutation(api.newbieInvites.submitInvite);
 
   const [newbieFirstName, setNewbieFirstName] = useState("");

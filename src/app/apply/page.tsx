@@ -13,9 +13,15 @@ import { Authenticated, Unauthenticated, AuthLoading } from "convex/react";
 import { isFlagEnabled } from "@/lib/config/flags";
 import { Expectations } from "@/components/marketing";
 import { formatDateWithWeekday } from "@/lib/dates/formatDateWithWeekday";
+import { MemberSeasonSelector } from "@/components/MemberSeasonSelector";
+import { Id } from "../../../convex/_generated/dataModel";
 
 export default function ApplyPage() {
-  const config = useQuery(api.config.getConfig);
+  const [selectedSeasonId, setSelectedSeasonId] = useState<Id<"seasons"> | undefined>(undefined);
+  const config = useQuery(
+    api.config.getConfig,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const [showAuthModal, setShowAuthModal] = useState(false);
 
   // Show loading while config loads
@@ -69,9 +75,17 @@ export default function ApplyPage() {
             <UserButton />
           </Authenticated>
         </div>
+
+        <Authenticated>
+          <MemberSeasonSelector
+            selectedSeasonId={selectedSeasonId}
+            onSelect={setSelectedSeasonId}
+            pastSeasonNote="read-only application record"
+          />
+        </Authenticated>
       </div>
 
-      <Expectations content={content} showHeader={false} />
+      {!selectedSeasonId && <Expectations content={content} showHeader={false} />}
 
       <div className="mx-auto max-w-2xl px-6 lg:px-8">
         {/* Loading State */}
@@ -125,7 +139,11 @@ export default function ApplyPage() {
         <Authenticated>
           <div className="rounded-2xl bg-white/5 backdrop-blur-sm p-8 ring-1 ring-white/10">
             <ErrorBoundary>
-              <ApplicationFormWithCheck content={content} paymentsEnabled={paymentsEnabled} />
+              <ApplicationFormWithCheck
+                content={content}
+                paymentsEnabled={paymentsEnabled}
+                selectedSeasonId={selectedSeasonId}
+              />
             </ErrorBoundary>
           </div>
         </Authenticated>
@@ -154,32 +172,44 @@ export default function ApplyPage() {
 export function ApplicationFormWithCheck({
   content,
   paymentsEnabled,
+  selectedSeasonId,
 }: {
   content: ReturnType<typeof getLandingContent>;
   paymentsEnabled: boolean;
+  selectedSeasonId?: Id<"seasons">;
 }) {
-  const existingApplication = useQuery(api.applications.getMyApplication);
+  const isPastSeasonView = Boolean(selectedSeasonId);
+  const existingApplication = useQuery(
+    api.applications.getMyApplication,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const pendingInvite = useQuery(api.opsManualInvites.getMyPendingInvite);
   const claim = useMutation(api.opsManualInvites.claim);
   const claimAttempted = useRef(false);
   const [autoClaimError, setAutoClaimError] = useState<string | null>(null);
-  const config = useQuery(api.config.getConfig);
+  const config = useQuery(
+    api.config.getConfig,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const currentUser = useQuery(api.users.currentUser);
-  const capacity = useQuery(api.applications.getCapacityStatus);
+  const capacity = useQuery(
+    api.applications.getCapacityStatus,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
 
   useEffect(() => {
-    if (pendingInvite && !existingApplication && !claimAttempted.current) {
+    if (!isPastSeasonView && pendingInvite && !existingApplication && !claimAttempted.current) {
       claimAttempted.current = true;
       claim({}).catch((err) => {
         setAutoClaimError(err instanceof Error ? err.message : "Failed to set up your account");
       });
     }
-  }, [pendingInvite, existingApplication, claim]);
+  }, [isPastSeasonView, pendingInvite, existingApplication, claim]);
 
   // Check if email is allowlisted
   const isEmailAllowed = useQuery(
     api.allowlist.isEmailAllowed,
-    currentUser?.email ? { email: currentUser.email } : "skip"
+    !isPastSeasonView && currentUser?.email ? { email: currentUser.email } : "skip"
   );
 
   // Loading state
@@ -191,11 +221,23 @@ export function ApplicationFormWithCheck({
     );
   }
 
+  // Past-season view without an application for that year
+  if (isPastSeasonView && !existingApplication) {
+    return (
+      <div className="text-center py-8">
+        <h2 className="text-xl font-semibold text-white">No Application for This Season</h2>
+        <p className="mt-2 text-slate-400 max-w-sm mx-auto">
+          We don&apos;t have an application on file for your account in this past season.
+        </p>
+      </div>
+    );
+  }
+
   // Existing application always wins — show it regardless of allowlist/capacity
   // (handled further down, but must skip all other gates)
 
   // Pending invite — ops manually added them, skip all other gates
-  if (!existingApplication && pendingInvite) {
+  if (!isPastSeasonView && !existingApplication && pendingInvite) {
     if (autoClaimError) {
       return (
         <div className="text-center py-8">
@@ -211,10 +253,39 @@ export function ApplicationFormWithCheck({
     );
   }
 
+  // Applications closed gate for active season (unless explicitly enabled or missing)
+  if (!isPastSeasonView && !existingApplication && config?.applicationsOpen === "false") {
+    return (
+      <div className="text-center py-8">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-500/10 ring-1 ring-slate-500/20">
+          <svg
+            className="h-8 w-8 text-slate-300"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth={1.5}
+            stroke="currentColor"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
+          </svg>
+        </div>
+        <h2 className="mt-6 text-xl font-semibold text-white">
+          Applications Are Closed
+        </h2>
+        <p className="mt-2 text-slate-400 max-w-sm mx-auto">
+          Applications for {content.year} are not currently open. Check back soon or reach out to ops on WhatsApp.
+        </p>
+      </div>
+    );
+  }
+
   // Skip allowlist + capacity gates for anyone with an existing application
   const allowlistEnabled = config?.allowlistEnabled === "true";
 
-  if (!existingApplication && allowlistEnabled && isEmailAllowed === false) {
+  if (!isPastSeasonView && !existingApplication && allowlistEnabled && isEmailAllowed === false) {
     return (
       <div className="text-center py-8">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/10 ring-1 ring-amber-500/20">
@@ -246,7 +317,7 @@ export function ApplicationFormWithCheck({
   }
 
   // Camp is full — only block people who don't have an application yet
-  if (!existingApplication && capacity.isFull) {
+  if (!isPastSeasonView && !existingApplication && capacity.isFull) {
     return (
       <div className="text-center py-8">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-500/10 ring-1 ring-red-500/20">
@@ -356,19 +427,20 @@ export function ApplicationFormWithCheck({
         <div className="mt-6 rounded-lg bg-emerald-500/10 p-4 ring-1 ring-emerald-500/20 text-left max-w-sm mx-auto">
           <p className="text-sm font-medium text-white">Attendee Profile</p>
           <p className="mt-1 text-xs text-slate-400">
-            Tickets, transport, sleeping arrangements, emergency contact — fill it
-            in as your plans firm up.
+            {isPastSeasonView
+              ? "View your saved tickets, transport, sleeping arrangements, and emergency contact from this season."
+              : "Tickets, transport, sleeping arrangements, emergency contact — fill it in as your plans firm up."}
           </p>
           <Link
             href="/profile"
             className="mt-3 inline-block rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-400 transition-all"
           >
-            Complete Your Profile
+            {isPastSeasonView ? "View Profile" : "Complete Your Profile"}
           </Link>
         </div>
         )}
 
-        {existingApplication.status === "pending_payment" && existingApplication.paymentAllowed && paymentsEnabled && (
+        {!isPastSeasonView && existingApplication.status === "pending_payment" && existingApplication.paymentAllowed && paymentsEnabled && (
           <div className="mt-6">
             <p className="text-slate-300 mb-4">
               Complete your payment to secure your spot:
@@ -382,7 +454,7 @@ export function ApplicationFormWithCheck({
           </div>
         )}
 
-        {existingApplication.status === "pending_payment" &&
+        {!isPastSeasonView && existingApplication.status === "pending_payment" &&
           existingApplication.paymentAllowed &&
           !paymentsEnabled && (
             <p className="mt-6 text-sm text-amber-400">
@@ -390,7 +462,7 @@ export function ApplicationFormWithCheck({
             </p>
           )}
 
-        {existingApplication.status === "needs_ops_review" && (
+        {!isPastSeasonView && existingApplication.status === "needs_ops_review" && (
           <p className="mt-6 text-sm text-amber-400">
             Your early departure request is pending review. We&apos;ll contact you via WhatsApp.
           </p>
@@ -399,9 +471,11 @@ export function ApplicationFormWithCheck({
         {existingApplication.status === "confirmed" && (
           <>
             <p className="mt-6 text-sm text-emerald-400">
-              Your reservation is confirmed! See you at {content.campName}!
+              {isPastSeasonView
+                ? `Your reservation was confirmed for ${content.year}.`
+                : `Your reservation is confirmed! See you at ${content.campName}!`}
             </p>
-            <SponsorNewbieForm />
+            {!isPastSeasonView && <SponsorNewbieForm />}
           </>
         )}
       </div>

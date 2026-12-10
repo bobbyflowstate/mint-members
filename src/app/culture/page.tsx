@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "DeMentha Culture | Burning Man 2026",
+  title: "DeMentha Culture | Burning Man",
   description:
     "Read DeMentha's culture, commitments, camp expectations, and sponsorship responsibilities.",
 };

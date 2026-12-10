@@ -24,12 +24,16 @@ const NEW_GROUP = "__new__";
 export function SleepingSection({
   data,
   complete,
+  readOnly = false,
+  seasonId,
 }: {
   data: ProfileData;
   complete: boolean;
+  readOnly?: boolean;
+  seasonId?: Id<"seasons">;
 }) {
-  const vehicles = useQuery(api.vehicles.list) ?? [];
-  const groups = useQuery(api.sleepingGroups.list) ?? [];
+  const vehicles = useQuery(api.vehicles.list, seasonId ? { seasonId } : {}) ?? [];
+  const groups = useQuery(api.sleepingGroups.list, seasonId ? { seasonId } : {}) ?? [];
   const saveSleeping = useMutation(api.attendeeProfiles.saveSleeping);
   const createGroup = useMutation(api.sleepingGroups.create);
   const updateGroup = useMutation(api.sleepingGroups.update);
@@ -47,28 +51,67 @@ export function SleepingSection({
   const [renameValue, setRenameValue] = useState("");
 
   const selectedGroup = groups.find((group) => group._id === groupChoice);
+  const priorGroup = groups.find((group) => group.usedByMePreviously);
+
+  const sortedVehicles = [...vehicles].sort((a, b) => {
+    if (a.usedByMePreviously !== b.usedByMePreviously) {
+      return a.usedByMePreviously ? -1 : 1;
+    }
+    if (a.usedInCurrentSeason !== b.usedInCurrentSeason) {
+      return a.usedInCurrentSeason ? -1 : 1;
+    }
+    return sleepingDisplayName(a).localeCompare(sleepingDisplayName(b));
+  });
+
+  const sortedGroups = [...groups].sort((a, b) => {
+    if (a.usedByMePreviously !== b.usedByMePreviously) {
+      return a.usedByMePreviously ? -1 : 1;
+    }
+    if (a.usedInCurrentSeason !== b.usedInCurrentSeason) {
+      return a.usedInCurrentSeason ? -1 : 1;
+    }
+    return a.name.localeCompare(b.name);
+  });
 
   // Trailer combos show the trailer name here — that's the part people
   // sleep in — otherwise the vehicle name.
-  const vehicleOptions = vehicles.map((vehicle) => ({
-    value: vehicle._id,
-    label:
-      vehicle.sleeperCount > 0
-        ? `${sleepingDisplayName(vehicle)} · ${vehicle.sleeperCount} sleeper${
-            vehicle.sleeperCount === 1 ? "" : "s"
-          }`
-        : sleepingDisplayName(vehicle),
-  }));
+  const vehicleOptions = sortedVehicles.map((vehicle) => {
+    const parts = [sleepingDisplayName(vehicle)];
+    if (vehicle.usedByMePreviously) {
+      parts.push("★ yours from last year");
+    } else if (!vehicle.usedInCurrentSeason) {
+      parts.push("prior season");
+    }
+    if (vehicle.sleeperCount > 0) {
+      parts.push(
+        `${vehicle.sleeperCount} sleeper${vehicle.sleeperCount === 1 ? "" : "s"}`
+      );
+    }
+    return {
+      value: vehicle._id,
+      label: parts.join(" · "),
+    };
+  });
 
   const groupOptions = [
-    { value: NEW_GROUP, label: "+ Add a new shiftpod/tent…" },
-    ...groups.map((group) => ({
-      value: group._id,
-      label:
-        group.sleeperCount > 0
-          ? `${group.name} · ${group.sleeperCount} sleeper${group.sleeperCount === 1 ? "" : "s"}`
-          : group.name,
-    })),
+    ...(!readOnly ? [{ value: NEW_GROUP, label: "+ Add a new shiftpod/tent…" }] : []),
+    ...sortedGroups.map((group) => {
+      const parts = [group.name];
+      if (group.usedByMePreviously) {
+        parts.push("★ yours from last year");
+      } else if (!group.usedInCurrentSeason) {
+        parts.push("prior season");
+      }
+      if (group.sleeperCount > 0) {
+        parts.push(
+          `${group.sleeperCount} sleeper${group.sleeperCount === 1 ? "" : "s"}`
+        );
+      }
+      return {
+        value: group._id,
+        label: parts.join(" · "),
+      };
+    }),
   ];
 
   const handleSave = () =>
@@ -115,6 +158,7 @@ export function SleepingSection({
       saveState={state}
       error={error}
       onSave={handleSave}
+      readOnly={readOnly}
     >
       <Field
         label="Where are you sleeping?"
@@ -152,6 +196,25 @@ export function SleepingSection({
       {sleepingType === "own_shiftpod_or_tent" && (
         <ConditionalBox flag='Shown because "My Own Shiftpod or Tent" was selected'>
           <div className="space-y-4">
+            {!readOnly && priorGroup && groupChoice !== priorGroup._id && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                <span>
+                  Same shiftpod/tent as last year? <strong>{priorGroup.name}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGroupChoice(priorGroup._id);
+                    setRenamingGroup(false);
+                    markDirty();
+                  }}
+                  className="rounded-md bg-emerald-500 px-2.5 py-1 font-semibold text-white hover:bg-emerald-400 transition-colors"
+                >
+                  Reuse
+                </button>
+              </div>
+            )}
+
             <Field
               label="Shiftpod / tent name"
               as="select"
@@ -164,7 +227,7 @@ export function SleepingSection({
                 markDirty();
               }}
             />
-            {selectedGroup?.createdByMe && !renamingGroup && (
+            {!readOnly && selectedGroup?.createdByMe && !selectedGroup.lockedByPastSeason && !renamingGroup && (
               <button
                 type="button"
                 onClick={() => {
@@ -177,7 +240,12 @@ export function SleepingSection({
                 Rename
               </button>
             )}
-            {renamingGroup && (
+            {!readOnly && selectedGroup?.createdByMe && selectedGroup.lockedByPastSeason && (
+              <InfoNote>
+                Used in a previous season — name is locked to preserve history. Pick &ldquo;+ Add a new shiftpod/tent…&rdquo; if you brought a different one.
+              </InfoNote>
+            )}
+            {!readOnly && renamingGroup && (
               <Field
                 label="New name"
                 type="text"
@@ -190,7 +258,7 @@ export function SleepingSection({
                 }}
               />
             )}
-            {groupChoice === NEW_GROUP && (
+            {!readOnly && groupChoice === NEW_GROUP && (
               <Field
                 label="New shiftpod/tent name"
                 type="text"

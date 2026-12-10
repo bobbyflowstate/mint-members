@@ -80,7 +80,13 @@ function TaskCard({ card, personQuery }: { card: AgendaCard; personQuery: string
   );
 }
 
-export function ShiftsTable({ rows }: { rows: ShiftRow[] }) {
+export function ShiftsTable({
+  rows,
+  seasonYear = "2026",
+}: {
+  rows: ShiftRow[];
+  seasonYear?: string;
+}) {
   const [person, setPerson] = useState("");
   const [taskFamily, setTaskFamily] = useState("");
   const [activeDay, setActiveDay] = useState("");
@@ -166,7 +172,7 @@ export function ShiftsTable({ rows }: { rows: ShiftRow[] }) {
       className="shift-print-root space-y-8"
     >
       <header className="shift-print-only">
-        <p className="shift-print-kicker">DeMentha 2026</p>
+        <p className="shift-print-kicker">DeMentha {seasonYear}</p>
         <h1>Camp Shift Schedule</h1>
         <p>{printDay ? dateParts(printDay).long : "Filtered week"}</p>
         <p data-testid="print-summary">

@@ -16,7 +16,7 @@ import type { GeneralProgressState } from "@/lib/training/types";
 function GeneralTraining() {
   const router = useRouter();
   const progressRecords = useQuery(api.training.listMine);
-  const roster = useQuery(api.attendeeProfiles.listRoster);
+  const roster = useQuery(api.attendeeProfiles.listRoster, {});
   const save = useMutation(api.training.saveMine);
   const complete = useMutation(api.training.completeMine);
 

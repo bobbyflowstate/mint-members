@@ -10,9 +10,11 @@ import { ProfileData, SectionCard, useSaveState } from "./shared";
 export function BurnsEmergencySection({
   data,
   complete,
+  readOnly = false,
 }: {
   data: ProfileData;
   complete: boolean;
+  readOnly?: boolean;
 }) {
   const saveBurnsEmergency = useMutation(api.attendeeProfiles.saveBurnsEmergency);
   const { state, error, run, markDirty } = useSaveState();
@@ -47,6 +49,7 @@ export function BurnsEmergencySection({
       saveState={state}
       error={error}
       onSave={handleSave}
+      readOnly={readOnly}
     >
       <Field
         label="How many burns have you been to (any event)?"
@@ -56,6 +59,11 @@ export function BurnsEmergencySection({
         step={1}
         value={numBurns}
         placeholder="0"
+        hint={
+          !readOnly && data.numBurnsAutoIncremented && data.seededFromYear
+            ? `Pre-filled as last year + 1 (from ${data.seededFromYear}) — adjust if needed.`
+            : undefined
+        }
         onChange={(event) => {
           setNumBurns(event.target.value);
           markDirty();

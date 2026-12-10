@@ -14,17 +14,17 @@ const jetBrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "DeMentha Camp | Burning Man 2026",
-  description: "Reserve your spot at DeMentha camp for Burning Man 2026. Join our minty oasis in Black Rock City.",
-  keywords: ["Burning Man", "DeMentha", "camp", "2026", "Black Rock City", "reservation"],
+  title: "DeMentha Camp | Burning Man",
+  description: "Reserve your spot at DeMentha camp for Burning Man. Join our minty oasis in Black Rock City.",
+  keywords: ["Burning Man", "DeMentha", "camp", "Black Rock City", "reservation"],
   icons: {
     icon: "/logo.png",
     shortcut: "/logo.png",
     apple: "/logo.png",
   },
   openGraph: {
-    title: "DeMentha Camp | Burning Man 2026",
-    description: "Reserve your spot at DeMentha camp for Burning Man 2026.",
+    title: "DeMentha Camp | Burning Man",
+    description: "Reserve your spot at DeMentha camp for Burning Man.",
     type: "website",
     images: [
       {
@@ -37,8 +37,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "DeMentha Camp | Burning Man 2026",
-    description: "Reserve your spot at DeMentha camp for Burning Man 2026.",
+    title: "DeMentha Camp | Burning Man",
+    description: "Reserve your spot at DeMentha camp for Burning Man.",
     images: ["/logo.png"],
   },
 };

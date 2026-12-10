@@ -19,9 +19,20 @@ import {
 } from "@/components/profile";
 import { computeProfileCompleteness } from "@/lib/attendeeProfile/completeness";
 import { AppConfig, LandingContent, getLandingContent } from "@/config/content";
+import { MemberSeasonSelector } from "@/components/MemberSeasonSelector";
+import { Id } from "../../../convex/_generated/dataModel";
 
-function ProfileSections({ content }: { content: LandingContent }) {
-  const data = useQuery(api.attendeeProfiles.getMine);
+function ProfileSections({
+  content,
+  seasonId,
+}: {
+  content: LandingContent;
+  seasonId?: Id<"seasons">;
+}) {
+  const data = useQuery(
+    api.attendeeProfiles.getMine,
+    seasonId ? { seasonId } : {}
+  );
 
   if (data === undefined) {
     return <Spinner />;
@@ -30,16 +41,22 @@ function ProfileSections({ content }: { content: LandingContent }) {
   if (data === null) {
     return (
       <div className="rounded-2xl bg-white/5 backdrop-blur-sm p-8 ring-1 ring-white/10 text-center">
-        <h2 className="text-xl font-semibold text-white">No Active Application</h2>
+        <h2 className="text-xl font-semibold text-white">
+          {seasonId ? "No Profile for This Season" : "No Active Application"}
+        </h2>
         <p className="mt-2 text-slate-400 max-w-sm mx-auto">
-          Your attendee profile becomes available once you have an active application.
+          {seasonId
+            ? "We don't have an application or attendee profile on file for this season."
+            : "Your attendee profile becomes available once you have an active application."}
         </p>
-        <Link
-          href="/apply"
-          className="mt-6 inline-block rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-400 transition-all"
-        >
-          Go to Application
-        </Link>
+        {!seasonId && (
+          <Link
+            href="/apply"
+            className="mt-6 inline-block rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-400 transition-all"
+          >
+            Go to Application
+          </Link>
+        )}
       </div>
     );
   }
@@ -52,36 +69,65 @@ function ProfileSections({ content }: { content: LandingContent }) {
   const sectionComplete = new Map(
     completeness.sections.map((section) => [section.key, section.complete])
   );
+  const readOnly = Boolean(data.isReadOnly);
 
   return (
-    <div className="space-y-4">
+    <div key={seasonId ?? "active"} className="space-y-4">
+      {!readOnly && data.seededFromYear && (
+        <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+          <p className="font-semibold text-emerald-300">
+            Pre-filled from {data.seededFromYear}
+          </p>
+          <p className="mt-1 text-xs text-emerald-200/80">
+            We carried over your playa name, photo, emergency contact, and burn count. Review each section, choose this year&apos;s transport &amp; sleeping plans, and save!
+          </p>
+        </div>
+      )}
       <CompletenessSummary completeness={completeness} />
-      <PhotoSection data={data} complete={sectionComplete.get("photo") ?? false} />
+      <PhotoSection
+        data={data}
+        complete={sectionComplete.get("photo") ?? false}
+        readOnly={readOnly}
+      />
       <StatusSection
         data={data}
         content={content}
         complete={sectionComplete.get("status") ?? false}
+        readOnly={readOnly}
       />
       <BurnsEmergencySection
         data={data}
         complete={sectionComplete.get("burnsEmergency") ?? false}
+        readOnly={readOnly}
       />
       <TransportSection
         data={data}
         complete={sectionComplete.get("transport") ?? false}
+        readOnly={readOnly}
+        seasonId={seasonId}
       />
       <SleepingSection
         data={data}
         complete={sectionComplete.get("sleeping") ?? false}
+        readOnly={readOnly}
+        seasonId={seasonId}
       />
-      <MealsSection data={data} complete={sectionComplete.get("meals") ?? false} />
-      <CampSection data={data} />
+      <MealsSection
+        data={data}
+        complete={sectionComplete.get("meals") ?? false}
+        readOnly={readOnly}
+      />
+      <CampSection data={data} readOnly={readOnly} />
     </div>
   );
 }
 
 export default function ProfilePage() {
-  const config = useQuery(api.config.getConfig);
+  const [selectedSeasonId, setSelectedSeasonId] = useState<Id<"seasons"> | undefined>(undefined);
+  const config = useQuery(
+    api.config.getConfig,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const [showAuthModal, setShowAuthModal] = useState(false);
 
   if (!config) {
@@ -150,8 +196,13 @@ export default function ProfilePage() {
         </Unauthenticated>
 
         <Authenticated>
+          <MemberSeasonSelector
+            selectedSeasonId={selectedSeasonId}
+            onSelect={setSelectedSeasonId}
+            pastSeasonNote="read-only profile archive"
+          />
           <ErrorBoundary>
-            <ProfileSections content={content} />
+            <ProfileSections content={content} seasonId={selectedSeasonId} />
           </ErrorBoundary>
         </Authenticated>
       </div>

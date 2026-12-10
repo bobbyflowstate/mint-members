@@ -9,7 +9,7 @@ import { api } from "../../convex/_generated/api";
 import { AppConfig } from "@/config/content";
 
 export default function Home() {
-  const config = useQuery(api.config.getConfig);
+  const config = useQuery(api.config.getConfig, {});
   const { isAuthenticated } = useConvexAuth();
   const router = useRouter();
 

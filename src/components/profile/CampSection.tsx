@@ -6,7 +6,13 @@ import { api } from "../../../convex/_generated/api";
 import { Field } from "../forms/Field";
 import { ProfileData, SectionCard, useSaveState } from "./shared";
 
-export function CampSection({ data }: { data: ProfileData }) {
+export function CampSection({
+  data,
+  readOnly = false,
+}: {
+  data: ProfileData;
+  readOnly?: boolean;
+}) {
   const saveCamp = useMutation(api.attendeeProfiles.saveCamp);
   const { state, error, run, markDirty } = useSaveState();
 
@@ -28,6 +34,7 @@ export function CampSection({ data }: { data: ProfileData }) {
       saveState={state}
       error={error}
       onSave={handleSave}
+      readOnly={readOnly}
     >
       <Field
         label="Playa name"

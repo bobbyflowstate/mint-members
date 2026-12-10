@@ -31,11 +31,15 @@ const NEW_VEHICLE = "__new__";
 export function TransportSection({
   data,
   complete,
+  readOnly = false,
+  seasonId,
 }: {
   data: ProfileData;
   complete: boolean;
+  readOnly?: boolean;
+  seasonId?: Id<"seasons">;
 }) {
-  const vehicles = useQuery(api.vehicles.list) ?? [];
+  const vehicles = useQuery(api.vehicles.list, seasonId ? { seasonId } : {}) ?? [];
   const saveTransport = useMutation(api.attendeeProfiles.saveTransport);
   const createVehicle = useMutation(api.vehicles.create);
   const updateVehicle = useMutation(api.vehicles.update);
@@ -66,9 +70,10 @@ export function TransportSection({
   const [editingVehicle, setEditingVehicle] = useState(false);
 
   const selectedVehicle = vehicles.find((vehicle) => vehicle._id === vehicleChoice);
+  const priorVehicle = vehicles.find((vehicle) => vehicle.usedByMePreviously);
 
   const startEditVehicle = () => {
-    if (!selectedVehicle) return;
+    if (!selectedVehicle || selectedVehicle.lockedByPastSeason) return;
     setNewName(selectedVehicle.name);
     setNewType(selectedVehicle.vehicleType);
     setNewLength(String(selectedVehicle.lengthFt));
@@ -83,18 +88,36 @@ export function TransportSection({
   // Only a driver creates a vehicle record; riders pick an existing one.
   const canCreateVehicle =
     arrivalMode === "driving_own_vehicle" || departureMode === "driving_own_vehicle";
-  const addingVehicle = needsVehicle && canCreateVehicle && vehicleChoice === NEW_VEHICLE;
-  const showVehicleFields = addingVehicle || editingVehicle;
+  const addingVehicle = !readOnly && needsVehicle && canCreateVehicle && vehicleChoice === NEW_VEHICLE;
+  const showVehicleFields = !readOnly && (addingVehicle || editingVehicle);
+
+  const sortedVehicles = [...vehicles].sort((a, b) => {
+    if (a.usedByMePreviously !== b.usedByMePreviously) {
+      return a.usedByMePreviously ? -1 : 1;
+    }
+    if (a.usedInCurrentSeason !== b.usedInCurrentSeason) {
+      return a.usedInCurrentSeason ? -1 : 1;
+    }
+    return a.name.localeCompare(b.name);
+  });
 
   const vehicleOptions = [
-    ...(canCreateVehicle ? [{ value: NEW_VEHICLE, label: "+ Add a new vehicle…" }] : []),
-    ...vehicles.map((vehicle) => ({
-      value: vehicle._id,
-      label:
-        vehicle.riderCount > 0
-          ? `${vehicle.name} · ${vehicle.riderCount} rider${vehicle.riderCount === 1 ? "" : "s"}`
-          : vehicle.name,
-    })),
+    ...(!readOnly && canCreateVehicle ? [{ value: NEW_VEHICLE, label: "+ Add a new vehicle…" }] : []),
+    ...sortedVehicles.map((vehicle) => {
+      const parts = [vehicle.name];
+      if (vehicle.usedByMePreviously) {
+        parts.push("★ your vehicle from last year");
+      } else if (!vehicle.usedInCurrentSeason) {
+        parts.push("prior season");
+      }
+      if (vehicle.riderCount > 0) {
+        parts.push(`${vehicle.riderCount} rider${vehicle.riderCount === 1 ? "" : "s"}`);
+      }
+      return {
+        value: vehicle._id,
+        label: parts.join(" · "),
+      };
+    }),
   ];
 
   const newVehiclePreview =
@@ -172,6 +195,7 @@ export function TransportSection({
       saveState={state}
       error={error}
       onSave={handleSave}
+      readOnly={readOnly}
     >
       <Field
         label="How are you arriving?"
@@ -199,6 +223,25 @@ export function TransportSection({
       {needsVehicle && (
         <ConditionalBox flag="Shown because a vehicle mode was selected above">
           <div className="space-y-4">
+            {!readOnly && priorVehicle && vehicleChoice !== priorVehicle._id && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                <span>
+                  Same vehicle as last year? <strong>{priorVehicle.name}</strong> ({priorVehicle.lengthFt} ft)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVehicleChoice(priorVehicle._id);
+                    setEditingVehicle(false);
+                    markDirty();
+                  }}
+                  className="rounded-md bg-emerald-500 px-2.5 py-1 font-semibold text-white hover:bg-emerald-400 transition-colors"
+                >
+                  Reuse vehicle
+                </button>
+              </div>
+            )}
+
             <Field
               label="Vehicle"
               as="select"
@@ -319,22 +362,29 @@ export function TransportSection({
             )}
 
             {!showVehicleFields && selectedVehicle && (
-              <div className="flex items-start justify-between gap-3">
-                <InfoNote>
-                  {VEHICLE_TYPE_LABELS[selectedVehicle.vehicleType]} ·{" "}
-                  {selectedVehicle.lengthFt} ft · {selectedVehicle.description}
-                  {selectedVehicle.trailerName
-                    ? ` · sleeps in "${sleepingDisplayName(selectedVehicle)}"`
-                    : ""}
-                </InfoNote>
-                {selectedVehicle.createdByMe && (
-                  <button
-                    type="button"
-                    onClick={startEditVehicle}
-                    className="shrink-0 rounded-md bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 transition-all"
-                  >
-                    Edit details
-                  </button>
+              <div className="space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <InfoNote>
+                    {VEHICLE_TYPE_LABELS[selectedVehicle.vehicleType]} ·{" "}
+                    {selectedVehicle.lengthFt} ft · {selectedVehicle.description}
+                    {selectedVehicle.trailerName
+                      ? ` · sleeps in "${sleepingDisplayName(selectedVehicle)}"`
+                      : ""}
+                  </InfoNote>
+                  {!readOnly && selectedVehicle.createdByMe && !selectedVehicle.lockedByPastSeason && (
+                    <button
+                      type="button"
+                      onClick={startEditVehicle}
+                      className="shrink-0 rounded-md bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/20 transition-all"
+                    >
+                      Edit details
+                    </button>
+                  )}
+                </div>
+                {!readOnly && selectedVehicle.createdByMe && selectedVehicle.lockedByPastSeason && (
+                  <InfoNote>
+                    Used in a previous season — specs are locked to preserve past records. If your vehicle changed, pick &ldquo;+ Add a new vehicle…&rdquo; instead.
+                  </InfoNote>
                 )}
               </div>
             )}

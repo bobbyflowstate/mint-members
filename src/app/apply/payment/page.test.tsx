@@ -14,6 +14,9 @@ vi.mock("../../../../convex/_generated/api", () => ({
       getById: "applications:getById",
       getCapacityStatus: "applications:getCapacityStatus",
     },
+    seasons: {
+      getActive: "seasons:getActive",
+    },
   },
 }));
 
@@ -65,6 +68,10 @@ describe("PaymentPageContent", () => {
         return { isFull: false, maxMembers: 100 };
       }
 
+      if (query === "seasons:getActive") {
+        return null;
+      }
+
       return undefined;
     });
 
@@ -78,6 +85,44 @@ describe("PaymentPageContent", () => {
 
     expect(screen.getByRole("heading", { name: "Application Cancelled" })).toBeInTheDocument();
     expect(screen.queryByText("Already Confirmed!")).not.toBeInTheDocument();
+    expect(screen.queryByText("Payment CTA")).not.toBeInTheDocument();
+  });
+
+  it("blocks payment for a past-season application when a newer season is active", () => {
+    mockUseQuery.mockImplementation((query: string) => {
+      if (query === "applications:getById") {
+        return {
+          _id: "app_2026",
+          seasonId: "season_2026",
+          firstName: "Casey",
+          lastName: "Alumni",
+          email: "casey@example.com",
+          status: "pending_payment",
+          paymentAllowed: true,
+          cancelled: false,
+        };
+      }
+
+      if (query === "applications:getCapacityStatus") {
+        return { isFull: false, maxMembers: 100 };
+      }
+
+      if (query === "seasons:getActive") {
+        return { _id: "season_2027", year: "2027", isActive: true };
+      }
+
+      return undefined;
+    });
+
+    render(
+      <PaymentPageContent
+        applicationId={"app_2026" as Parameters<typeof PaymentPageContent>[0]["applicationId"]}
+        content={content as Parameters<typeof PaymentPageContent>[0]["content"]}
+        paymentsEnabled={true}
+      />
+    );
+
+    expect(screen.getByRole("heading", { name: "Past Season Application" })).toBeInTheDocument();
     expect(screen.queryByText("Payment CTA")).not.toBeInTheDocument();
   });
 });

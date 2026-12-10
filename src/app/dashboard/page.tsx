@@ -15,6 +15,8 @@ import { formatDateWithWeekday } from "@/lib/dates/formatDateWithWeekday";
 import { AppConfig, LandingContent, getLandingContent } from "@/config/content";
 import { TrainingDashboardCard } from "@/components/training/TrainingDashboardCard";
 import { PhotoLightbox } from "@/components/PhotoLightbox";
+import { MemberSeasonSelector } from "@/components/MemberSeasonSelector";
+import { Id } from "../../../convex/_generated/dataModel";
 
 type RosterData = NonNullable<
   FunctionReturnType<typeof api.attendeeProfiles.listRoster>
@@ -183,7 +185,7 @@ function MemberCard({
 }
 
 function ProfileNudge({ content }: { content: LandingContent }) {
-  const mine = useQuery(api.attendeeProfiles.getMine);
+  const mine = useQuery(api.attendeeProfiles.getMine, {});
   if (!mine) {
     return null;
   }
@@ -247,8 +249,18 @@ function RosterViewToggle({
   );
 }
 
-function Roster({ content }: { content: LandingContent }) {
-  const data = useQuery(api.attendeeProfiles.listRoster);
+function Roster({
+  content,
+  seasonId,
+}: {
+  content: LandingContent;
+  seasonId?: Id<"seasons">;
+}) {
+  const isPastSeason = Boolean(seasonId);
+  const data = useQuery(
+    api.attendeeProfiles.listRoster,
+    seasonId ? { seasonId } : {}
+  );
   const [view, setView] = useState<RosterView>("arrival");
   // One viewer for the whole roster: clicking a second headshot swaps the
   // photo rather than stacking another overlay on top of the first.
@@ -261,16 +273,22 @@ function Roster({ content }: { content: LandingContent }) {
   if (data === null) {
     return (
       <div className="rounded-2xl bg-white/5 backdrop-blur-sm p-8 ring-1 ring-white/10 text-center">
-        <h2 className="text-xl font-semibold text-white">No Active Application</h2>
+        <h2 className="text-xl font-semibold text-white">
+          {isPastSeason ? "No Roster Access for This Season" : "No Active Application"}
+        </h2>
         <p className="mt-2 text-slate-400 max-w-sm mx-auto">
-          The camp dashboard becomes available once you have an active application.
+          {isPastSeason
+            ? "You didn't have an active application for this past season."
+            : "The camp dashboard becomes available once you have an active application."}
         </p>
-        <Link
-          href="/apply"
-          className="mt-6 inline-block rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-400 transition-all"
-        >
-          Go to Application
-        </Link>
+        {!isPastSeason && (
+          <Link
+            href="/apply"
+            className="mt-6 inline-block rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-400 transition-all"
+          >
+            Go to Application
+          </Link>
+        )}
       </div>
     );
   }
@@ -305,16 +323,24 @@ function Roster({ content }: { content: LandingContent }) {
 
   return (
     <div className="space-y-8">
-      <ProfileNudge content={content} />
+      {!isPastSeason && <ProfileNudge content={content} />}
 
-      <TrainingDashboardCard />
+      {!isPastSeason && <TrainingDashboardCard />}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <StatTile
-          label="Days to gate"
-          value={daysToGate > 0 ? String(daysToGate) : "It's on!"}
-          detail={content.burningManDates}
-        />
+        {isPastSeason ? (
+          <StatTile
+            label="Season"
+            value={content.year}
+            detail={content.burningManDates}
+          />
+        ) : (
+          <StatTile
+            label="Days to gate"
+            value={daysToGate > 0 ? String(daysToGate) : "It's on!"}
+            detail={content.burningManDates}
+          />
+        )}
         <StatTile
           label="Campmates"
           value={String(stats.totalCount)}
@@ -335,7 +361,9 @@ function Roster({ content }: { content: LandingContent }) {
       ) : (
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold text-white">Who&apos;s coming</h2>
+            <h2 className="text-lg font-semibold text-white">
+              {isPastSeason ? `Who came in ${content.year}` : "Who's coming"}
+            </h2>
             <RosterViewToggle view={view} onChange={setView} />
           </div>
           {[...groups.entries()].map(([key, group]) => (
@@ -389,7 +417,11 @@ function Roster({ content }: { content: LandingContent }) {
 }
 
 export default function DashboardPage() {
-  const config = useQuery(api.config.getConfig);
+  const [selectedSeasonId, setSelectedSeasonId] = useState<Id<"seasons"> | undefined>(undefined);
+  const config = useQuery(
+    api.config.getConfig,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const [showAuthModal, setShowAuthModal] = useState(false);
 
   if (!config) {
@@ -453,8 +485,13 @@ export default function DashboardPage() {
         </Unauthenticated>
 
         <Authenticated>
+          <MemberSeasonSelector
+            selectedSeasonId={selectedSeasonId}
+            onSelect={setSelectedSeasonId}
+            pastSeasonNote="archived roster"
+          />
           <ErrorBoundary>
-            <Roster content={content} />
+            <Roster content={content} seasonId={selectedSeasonId} />
           </ErrorBoundary>
         </Authenticated>
       </div>

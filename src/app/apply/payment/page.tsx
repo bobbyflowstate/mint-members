@@ -31,7 +31,7 @@ function PaymentPageInner() {
   const searchParams = useSearchParams();
   const applicationId = searchParams.get("id") as Id<"applications"> | null;
   
-  const config = useQuery(api.config.getConfig);
+  const config = useQuery(api.config.getConfig, {});
 
   // Show loading while config loads
   if (!config) {
@@ -153,9 +153,10 @@ export function PaymentPageContent({
   paymentsEnabled: boolean;
 }) {
   const application = useQuery(api.applications.getById, { applicationId });
-  const capacity = useQuery(api.applications.getCapacityStatus);
+  const capacity = useQuery(api.applications.getCapacityStatus, {});
+  const activeSeason = useQuery(api.seasons.getActive, {});
 
-  if (application === undefined || capacity === undefined) {
+  if (application === undefined || capacity === undefined || activeSeason === undefined) {
     return (
       <div className="rounded-2xl bg-white/5 backdrop-blur-sm p-8 ring-1 ring-white/10">
         <div className="flex items-center justify-center py-12">
@@ -192,6 +193,29 @@ export function PaymentPageContent({
           className="mt-6 inline-block rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-white hover:bg-emerald-400 transition-all"
         >
           Start New Application
+        </Link>
+      </div>
+    );
+  }
+
+  const isPastSeasonApplication =
+    activeSeason !== null &&
+    (application.seasonId
+      ? application.seasonId !== activeSeason._id
+      : activeSeason.year !== "2026");
+
+  if (isPastSeasonApplication) {
+    return (
+      <div className="rounded-2xl bg-white/5 backdrop-blur-sm p-8 ring-1 ring-white/10 text-center">
+        <h2 className="text-xl font-bold text-white">Past Season Application</h2>
+        <p className="mt-2 text-slate-400">
+          Payments are only accepted for the current active season ({activeSeason.year}).
+        </p>
+        <Link
+          href="/apply"
+          className="mt-6 inline-block rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-white hover:bg-emerald-400 transition-all"
+        >
+          Go to {activeSeason.year} Application
         </Link>
       </div>
     );

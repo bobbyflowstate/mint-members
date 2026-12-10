@@ -16,9 +16,11 @@ const DIETARY_OPTIONS = DIETARY_PREFERENCES.map((preference) => ({
 export function MealsSection({
   data,
   complete,
+  readOnly = false,
 }: {
   data: ProfileData;
   complete: boolean;
+  readOnly?: boolean;
 }) {
   const saveMeals = useMutation(api.attendeeProfiles.saveMeals);
   const { state, error, run, markDirty } = useSaveState();
@@ -50,6 +52,7 @@ export function MealsSection({
       saveState={state}
       error={error}
       onSave={handleSave}
+      readOnly={readOnly}
     >
       <Field
         label="Dietary preference"
