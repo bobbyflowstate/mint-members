@@ -5,6 +5,7 @@ import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import clsx from "clsx";
 import { MemberNameLink } from "./MemberNameLink";
+import { useOpsSeason } from "./OpsSeasonContext";
 
 function formatDateForDisplay(
   dateValue: string | undefined,
@@ -118,9 +119,13 @@ function DateFilterSection({
 }
 
 export function SignupsTable() {
+  const { selectedSeasonId } = useOpsSeason();
   // Pull full application docs so ops can see attendance fields even if the
   // lightweight signup projection is stale in an older backend deployment.
-  const applications = useQuery(api.applications.list, { limit: 5000 });
+  const applications = useQuery(api.applications.list, {
+    limit: 5000,
+    ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
+  });
   const [selectedArrivalDates, setSelectedArrivalDates] = useState<string[]>([]);
   const [selectedDepartureDates, setSelectedDepartureDates] = useState<string[]>([]);
   const [showOnlyPaid, setShowOnlyPaid] = useState(false);

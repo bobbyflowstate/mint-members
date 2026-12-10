@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { ShiftsTable } from "@/components/shifts/ShiftsTable";
 import { Spinner } from "@/components/Spinner";
+import { useOpsSeason } from "@/components/ops/OpsSeasonContext";
 import { parseShiftsCsv } from "@/lib/shifts/csv";
 import type { ShiftRow } from "@/lib/shifts/types";
 
@@ -17,9 +18,12 @@ export default function OpsShiftsPage() {
     }
     return null;
   });
+  const { selectedSeason, selectedSeasonId } = useOpsSeason();
   const published = useQuery(
     api.shifts.getPublishedForOps,
-    opsPassword ? { opsPassword } : "skip"
+    opsPassword
+      ? { opsPassword, ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}) }
+      : "skip"
   );
   const publishSchedule = useMutation(api.shifts.publish);
   const [fileName, setFileName] = useState("");
@@ -64,13 +68,18 @@ export default function OpsShiftsPage() {
       setError("Ops password is missing. Refresh and sign in again.");
       return;
     }
-    if (!window.confirm(`Publish ${rows.length} shifts and replace the current schedule?`)) return;
+    const seasonLabel = selectedSeason ? ` for ${selectedSeason.year}` : "";
+    if (!window.confirm(`Publish ${rows.length} shifts${seasonLabel} and replace the current schedule?`)) return;
     setError(null);
     setSuccess(null);
     setIsPublishing(true);
     try {
-      const result = await publishSchedule({ opsPassword, rows });
-      setSuccess(`Published ${result.rowCount} shifts.`);
+      const result = await publishSchedule({
+        opsPassword,
+        rows,
+        ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
+      });
+      setSuccess(`Published ${result.rowCount} shifts${seasonLabel}.`);
       setRows(null);
       setWarnings([]);
       setFileName("");
@@ -84,7 +93,9 @@ export default function OpsShiftsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-white">Shifts</h1>
+        <h1 className="text-2xl font-bold text-white">
+          Shifts{selectedSeason ? ` (${selectedSeason.year})` : ""}
+        </h1>
         <p className="mt-2 text-slate-400">
           Upload an exported schedule, review the member view, then publish it.
           Publishing replaces the current schedule.
@@ -137,7 +148,7 @@ export default function OpsShiftsPage() {
               <ul className="mt-3 list-disc space-y-1 pl-5">{warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
             </details>
           )}
-          <ShiftsTable rows={rows} />
+          <ShiftsTable rows={rows} seasonYear={selectedSeason?.year} />
         </section>
       )}
 
@@ -157,7 +168,7 @@ export default function OpsShiftsPage() {
               <p className="text-slate-400">No schedule has been published yet.</p>
             </div>
           )}
-          {published && <ShiftsTable rows={published.rows} />}
+          {published && <ShiftsTable rows={published.rows} seasonYear={selectedSeason?.year} />}
         </section>
       )}
     </div>

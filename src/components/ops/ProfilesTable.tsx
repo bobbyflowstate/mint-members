@@ -8,6 +8,7 @@ import { buildSignupCsv, downloadCsv, CsvColumn } from "../../lib/opsSignupsView
 import { ProfileEditDialog, type ProfileRow } from "./ProfileEditDialog";
 import { foldedIncludes } from "../../lib/search/fold";
 import { MemberNameLink } from "./MemberNameLink";
+import { useOpsSeason } from "./OpsSeasonContext";
 import {
   BIKE_STATUS_LABELS,
   DIETARY_PREFERENCE_LABELS,
@@ -112,13 +113,16 @@ export function ProfilesTable() {
   const [opsPassword] = useState<string | null>(() =>
     typeof window !== "undefined" ? sessionStorage.getItem(OPS_PASSWORD_KEY) : null
   );
+  const { selectedSeasonId } = useOpsSeason();
   const [tab, setTab] = useState<CompletionTab>("all");
   const [search, setSearch] = useState("");
   const [editingRow, setEditingRow] = useState<ProfileRow | null>(null);
 
   const rows = useQuery(
     api.attendeeProfiles.listForOps,
-    opsPassword ? { opsPassword } : "skip"
+    opsPassword
+      ? { opsPassword, ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}) }
+      : "skip"
   );
 
   const filteredRows = useMemo(() => {

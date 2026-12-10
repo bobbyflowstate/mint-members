@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import clsx from "clsx";
+import { useOpsSeason } from "./OpsSeasonContext";
 
 const EVENT_TYPE_STYLES: Record<string, { bg: string; text: string }> = {
   form_submitted: { bg: "bg-blue-500/20", text: "text-blue-400" },
@@ -100,13 +101,23 @@ function renderEventDetails(payload: Record<string, unknown>, rawPayload: string
 }
 
 export function EventLogTable() {
+  const { selectedSeasonId } = useOpsSeason();
   const [selectedType, setSelectedType] = useState<EventType | "all">("all");
   const [limit, setLimit] = useState(50);
 
-  const recentEvents = useQuery(api.eventLogs.listRecent, { limit });
+  const recentEvents = useQuery(api.eventLogs.listRecent, {
+    limit,
+    ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
+  });
   const filteredEvents = useQuery(
     api.eventLogs.getByEventType,
-    selectedType !== "all" ? { eventType: selectedType, limit } : "skip"
+    selectedType !== "all"
+      ? {
+          eventType: selectedType,
+          limit,
+          ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
+        }
+      : "skip"
   );
 
   const events = selectedType === "all" ? recentEvents : filteredEvents;

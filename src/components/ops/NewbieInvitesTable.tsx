@@ -5,6 +5,7 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { requiresOpsReview } from "../../config/content";
 import { MemberNameLink } from "./MemberNameLink";
+import { useOpsSeason } from "./OpsSeasonContext";
 
 const OPS_PASSWORD_KEY = "ops_password";
 
@@ -25,6 +26,7 @@ export function NewbieInvitesTable() {
     }
     return null;
   });
+  const { selectedSeasonId } = useOpsSeason();
   const [processingInviteId, setProcessingInviteId] = useState<string | null>(null);
   const [actionMenuInviteId, setActionMenuInviteId] = useState<string | null>(null);
   const [confirmingInvite, setConfirmingInvite] = useState<{
@@ -33,8 +35,16 @@ export function NewbieInvitesTable() {
     sponsorName: string;
   } | null>(null);
 
-  const invites = useQuery(api.newbieInvites.listForOps, opsPassword ? { opsPassword } : "skip");
-  const config = useQuery(api.config.getConfig);
+  const invites = useQuery(
+    api.newbieInvites.listForOps,
+    opsPassword
+      ? { opsPassword, ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}) }
+      : "skip"
+  );
+  const config = useQuery(
+    api.config.getConfig,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const setInviteDecision = useMutation(api.newbieInvites.setInviteDecision);
   const sendInviteApprovedEmail = useAction(api.newbieInvitesActions.sendInviteApprovedEmail);
 

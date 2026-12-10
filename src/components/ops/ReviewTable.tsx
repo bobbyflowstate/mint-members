@@ -6,6 +6,7 @@ import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import clsx from "clsx";
 import { MemberNameLink } from "./MemberNameLink";
+import { useOpsSeason } from "./OpsSeasonContext";
 
 type ReviewDecision = "pending" | "approved" | "denied";
 
@@ -67,7 +68,11 @@ function getActionButtonClasses(
 }
 
 export function ReviewTable() {
-  const applications = useQuery(api.applications.listReviewQueue);
+  const { selectedSeasonId } = useOpsSeason();
+  const applications = useQuery(
+    api.applications.listReviewQueue,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const setOpsOverride = useMutation(api.applications.setOpsOverride);
 
   const [processingId, setProcessingId] = useState<Id<"applications"> | null>(null);

@@ -6,6 +6,7 @@ import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { formatDateWithWeekday } from "../../lib/dates/formatDateWithWeekday";
 import { MemberNameLink } from "./MemberNameLink";
+import { useOpsSeason } from "./OpsSeasonContext";
 
 const OPS_PASSWORD_KEY = "ops_password";
 
@@ -44,10 +45,13 @@ export function ConfirmedMembersTable() {
     }
     return null;
   });
+  const { selectedSeasonId } = useOpsSeason();
 
   const confirmedMembers = useQuery(
     api.confirmedMembers.listForOps,
-    opsPassword ? { opsPassword } : "skip"
+    opsPassword
+      ? { opsPassword, ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}) }
+      : "skip"
   );
 
   const rows = useMemo<ConfirmedMemberRow[]>(() => {

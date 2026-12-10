@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { isFlagEnabled } from "@/lib/config/flags";
+import { useOpsSeason } from "@/components/ops/OpsSeasonContext";
 
 const OPS_PASSWORD_KEY = "ops_password";
 
@@ -37,14 +38,26 @@ export default function OpsHomePage() {
     }
     return null;
   });
+  const { selectedSeason, selectedSeasonId, seasons } = useOpsSeason();
 
-  const pendingReviews = useQuery(api.applications.listNeedingReview);
+  const pendingReviews = useQuery(
+    api.applications.listNeedingReview,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const trainingRows = useQuery(
     api.training.listForOps,
-    opsPassword ? { opsPassword } : "skip"
+    opsPassword
+      ? { opsPassword, ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}) }
+      : "skip"
   );
-  const recentEvents = useQuery(api.eventLogs.listRecent, { limit: 5 });
-  const config = useQuery(api.config.getConfig);
+  const recentEvents = useQuery(api.eventLogs.listRecent, {
+    limit: 5,
+    ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
+  });
+  const config = useQuery(
+    api.config.getConfig,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const updateConfig = useMutation(api.config.setConfig);
   const runCutoffBackfill = useMutation(
     api.applications.backfillNeedsOpsReviewFromCutoff
@@ -73,6 +86,8 @@ export default function OpsHomePage() {
     useState("");
   const [projectionBackfillDryRun, setProjectionBackfillDryRun] = useState(true);
 
+  const seasonYear = selectedSeason?.year ?? config?.year ?? "2026";
+  const paymentConfirmPhrase = `minted${seasonYear}`;
   const paymentsEnabled = isFlagEnabled(config?.paymentsEnabled);
   const newbieInvitesEnabled = isFlagEnabled(config?.newbieInvitesEnabled);
 
@@ -99,6 +114,7 @@ export default function OpsHomePage() {
         value: newbieInvitesEnabled ? "false" : "true",
         description: "Controls whether confirmed alumni can sponsor newbies",
         opsPassword,
+        ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
       });
     } catch (error) {
       console.error("Failed to toggle newbie invites", error);
@@ -128,6 +144,7 @@ export default function OpsHomePage() {
         value: paymentsEnabled ? "false" : "true",
         description: "Controls whether applicants can complete payments",
         opsPassword,
+        ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
       });
     } catch (error) {
       console.error("Failed to toggle payments", error);
@@ -172,6 +189,7 @@ export default function OpsHomePage() {
       const result = await runCutoffBackfill({
         opsPassword,
         dryRun: backfillDryRun,
+        ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
       });
       setBackfillResult(result as BackfillResult);
     } catch (error) {
@@ -228,18 +246,28 @@ export default function OpsHomePage() {
     }
   };
 
-  const isConfirmationValid = confirmationText === "minted2026";
+  const isConfirmationValid = confirmationText === paymentConfirmPhrase;
   const isBackfillConfirmationValid = backfillConfirmationText === "reclassify";
   const isProjectionBackfillConfirmationValid =
     projectionBackfillConfirmationText === "rebuild_projection";
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Ops Dashboard</h1>
-        <p className="mt-2 text-slate-400">
-          Overview of pending tasks and recent activity.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-white">
+            Ops Dashboard{selectedSeason ? ` (${selectedSeason.year})` : ""}
+          </h1>
+          <p className="mt-2 text-slate-400">
+            Overview of pending tasks and recent activity.
+          </p>
+        </div>
+        <Link
+          href="/ops/seasons"
+          className="rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white hover:bg-white/15 transition-colors"
+        >
+          Manage Seasons ({seasons.length}) →
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -551,14 +579,14 @@ export default function OpsHomePage() {
               </p>
               <div className="mt-4">
                 <label htmlFor="confirmation" className="block text-sm font-medium text-slate-300 mb-2">
-                  Type <span className="font-mono font-bold text-white">minted2026</span> to confirm:
+                  Type <span className="font-mono font-bold text-white">{paymentConfirmPhrase}</span> to confirm:
                 </label>
                 <input
                   id="confirmation"
                   type="text"
                   value={confirmationText}
                   onChange={(e) => setConfirmationText(e.target.value)}
-                  placeholder="minted2026"
+                  placeholder={paymentConfirmPhrase}
                   className="w-full rounded-lg bg-slate-800 px-4 py-2 text-white placeholder:text-slate-500 border border-slate-700 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                   autoFocus
                 />

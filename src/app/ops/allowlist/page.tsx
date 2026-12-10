@@ -3,7 +3,9 @@
 import { useState, useRef } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
+import { Id } from "../../../../convex/_generated/dataModel";
 import { AllowlistTable } from "@/components/ops/AllowlistTable";
+import { useOpsSeason } from "@/components/ops/OpsSeasonContext";
 import { parseEmailCSV } from "@/lib/csv/parser";
 import clsx from "clsx";
 
@@ -16,18 +18,27 @@ export default function AllowlistPage() {
     }
     return null;
   });
+  const { seasons, selectedSeason, selectedSeasonId } = useOpsSeason();
 
-  const config = useQuery(api.config.getConfig);
+  const config = useQuery(
+    api.config.getConfig,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const emails = useQuery(
     api.allowlist.listAllowedEmails,
-    opsPassword ? { opsPassword } : "skip"
+    opsPassword
+      ? { opsPassword, ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}) }
+      : "skip"
   );
   const emailCount = useQuery(
     api.allowlist.count,
-    opsPassword ? { opsPassword } : "skip"
+    opsPassword
+      ? { opsPassword, ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}) }
+      : "skip"
   );
   const addEmails = useMutation(api.allowlist.addEmails);
   const setConfig = useMutation(api.config.setConfig);
+  const seedAllowlist = useMutation(api.seasons.seedAllowlistFromSeason);
 
   const [uploading, setUploading] = useState(false);
   const [uploadResult, setUploadResult] = useState<{
@@ -35,6 +46,18 @@ export default function AllowlistPage() {
     message: string;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const otherSeasons = seasons.filter((s) => s._id !== selectedSeasonId);
+  const [seedSourceId, setSeedSourceId] = useState<string>("");
+  const effectiveSeedSourceId =
+    (seedSourceId && otherSeasons.some((s) => s._id === seedSourceId)
+      ? seedSourceId
+      : otherSeasons[0]?._id) ?? "";
+  const [seeding, setSeeding] = useState(false);
+  const [seedMessage, setSeedMessage] = useState<{
+    type: "success" | "info" | "error";
+    text: string;
+  } | null>(null);
 
   const allowlistEnabled = config?.allowlistEnabled === "true";
 
@@ -46,10 +69,43 @@ export default function AllowlistPage() {
         key: "allowlistEnabled",
         value: allowlistEnabled ? "false" : "true",
         opsPassword,
+        ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
       });
     } catch (error) {
       console.error("Failed to toggle allowlist:", error);
       alert(`Failed to toggle allowlist: ${error instanceof Error ? error.message : "Unknown error"}`);
+    }
+  };
+
+  const handleSeedFromSeason = async (dryRun: boolean) => {
+    if (!opsPassword || !selectedSeasonId || !effectiveSeedSourceId) return;
+    setSeeding(true);
+    setSeedMessage(null);
+    try {
+      const res = await seedAllowlist({
+        opsPassword,
+        sourceSeasonId: effectiveSeedSourceId as Id<"seasons">,
+        targetSeasonId: selectedSeasonId,
+        dryRun,
+      });
+      if (dryRun) {
+        setSeedMessage({
+          type: "info",
+          text: `Preview (${res.sourceYear} → ${res.targetYear}): will add ${res.added} email(s), skip ${res.alreadyPresent} already present, and promote ${res.promotedToAlumni} confirmed newbie(s) to alumni.`,
+        });
+      } else {
+        setSeedMessage({
+          type: "success",
+          text: `Seeded ${res.added} email(s) from ${res.sourceYear} (${res.alreadyPresent} skipped, ${res.promotedToAlumni} confirmed newbies promoted to alumni). Use the table below to trim anyone if needed.`,
+        });
+      }
+    } catch (error) {
+      setSeedMessage({
+        type: "error",
+        text: error instanceof Error ? error.message : "Failed to seed allowlist",
+      });
+    } finally {
+      setSeeding(false);
     }
   };
 
@@ -77,6 +133,7 @@ export default function AllowlistPage() {
       const uploadResponse = await addEmails({
         emails: result.valid,
         opsPassword,
+        ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
       });
 
       // Build result message
@@ -124,7 +181,9 @@ export default function AllowlistPage() {
     <div className="space-y-8">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-white">Email Allowlist</h1>
+        <h1 className="text-2xl font-bold text-white">
+          Email Allowlist{selectedSeason ? ` (${selectedSeason.year})` : ""}
+        </h1>
         <p className="mt-2 text-slate-400">
           Control who can submit applications by managing the email allowlist.
         </p>
@@ -188,6 +247,69 @@ export default function AllowlistPage() {
         </div>
       </div>
 
+      {/* Seed from Previous Season Card */}
+      {selectedSeasonId && otherSeasons.length > 0 && (
+        <div className="rounded-xl bg-white/5 ring-1 ring-white/10 p-6 space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold text-white">
+              Seed from Previous Season
+            </h2>
+            <p className="mt-1 text-sm text-slate-400">
+              Carry over everyone invited in another season (including cancelled or
+              non-applying invitees) and promote confirmed newbies to alumni. Then
+              trim anyone you want to remove using the table below.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              aria-label="Source season for allowlist seeding"
+              value={effectiveSeedSourceId}
+              onChange={(e) => {
+                setSeedSourceId(e.target.value);
+                setSeedMessage(null);
+              }}
+              className="rounded-lg bg-slate-800 px-3 py-2 text-sm text-white border border-slate-700"
+            >
+              {otherSeasons.map((season) => (
+                <option key={season._id} value={season._id}>
+                  From {season.year} ({season.stats.allowlistCount} emails)
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={seeding || !effectiveSeedSourceId}
+              onClick={() => handleSeedFromSeason(true)}
+              className="rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white hover:bg-white/20 disabled:opacity-50"
+            >
+              Preview
+            </button>
+            <button
+              type="button"
+              disabled={seeding || !effectiveSeedSourceId}
+              onClick={() => handleSeedFromSeason(false)}
+              className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+            >
+              {seeding ? "Seeding..." : `Seed ${selectedSeason?.year ?? ""} Allowlist`}
+            </button>
+          </div>
+          {seedMessage && (
+            <div
+              className={clsx(
+                "rounded-lg px-4 py-3 text-sm ring-1",
+                seedMessage.type === "success"
+                  ? "bg-emerald-500/10 text-emerald-300 ring-emerald-500/20"
+                  : seedMessage.type === "info"
+                    ? "bg-sky-500/10 text-sky-200 ring-sky-500/20"
+                    : "bg-red-500/10 text-red-400 ring-red-500/20"
+              )}
+            >
+              {seedMessage.text}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* CSV Upload Card */}
       <div className="rounded-xl bg-white/5 ring-1 ring-white/10 p-6">
         <h2 className="text-lg font-semibold text-white">Upload CSV</h2>
@@ -241,7 +363,11 @@ export default function AllowlistPage() {
       {/* Email List */}
       <div>
         <h2 className="text-lg font-semibold text-white mb-4">Allowlisted Emails</h2>
-        <AllowlistTable emails={emails} opsPassword={opsPassword} />
+        <AllowlistTable
+          emails={emails}
+          opsPassword={opsPassword}
+          seasonId={selectedSeasonId}
+        />
       </div>
     </div>
   );

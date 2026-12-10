@@ -28,6 +28,7 @@ import {
   toOptions,
 } from "@/lib/attendeeProfile/options";
 import { AppConfig, getLandingContent } from "@/config/content";
+import { useOpsSeason } from "./OpsSeasonContext";
 
 export type ProfileRow = FunctionReturnType<typeof api.attendeeProfiles.listForOps>[number];
 
@@ -123,9 +124,14 @@ export function ProfileEditDialog({
   opsPassword: string;
   onClose: () => void;
 }) {
-  const config = useQuery(api.config.getConfig);
+  const { selectedSeasonId } = useOpsSeason();
+  const config = useQuery(
+    api.config.getConfig,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const editOptions = useQuery(api.attendeeProfiles.listEditOptionsForOps, {
     opsPassword,
+    ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
   });
   const vehicles = editOptions?.vehicles ?? [];
   const sleepingGroups = editOptions?.sleepingGroups ?? [];

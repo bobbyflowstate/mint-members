@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation, useAction, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
+import { useOpsSeason } from "./OpsSeasonContext";
 
 const ARRIVAL_TIME_OPTIONS = [
   { value: "12:01 am to 11.00 am", label: "12:01 am – 11:00 am" },
@@ -57,7 +58,11 @@ export function AddManualMemberModal({ opsPassword, onClose }: Props) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
 
-  const config = useQuery(api.config.getConfig);
+  const { selectedSeasonId } = useOpsSeason();
+  const config = useQuery(
+    api.config.getConfig,
+    selectedSeasonId ? { seasonId: selectedSeasonId } : {}
+  );
   const addMember = useMutation(api.opsManualInvites.add);
   const sendInviteEmail = useAction(api.opsManualInvitesActions.sendInviteEmail);
 
@@ -91,6 +96,7 @@ export function AddManualMemberModal({ opsPassword, onClose }: Props) {
         departureTime,
         notes: notes.trim() || undefined,
         hasFullPayment,
+        ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
       });
       inviteId = result.inviteId as Id<"ops_manual_invites">;
     } catch (err) {

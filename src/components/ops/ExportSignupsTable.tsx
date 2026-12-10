@@ -18,6 +18,7 @@ import {
   saveExportViewState,
 } from "../../lib/opsSignupsView/storage";
 import { MemberNameLink } from "./MemberNameLink";
+import { useOpsSeason } from "./OpsSeasonContext";
 
 const OPS_PASSWORD_KEY = "ops_password";
 
@@ -240,6 +241,7 @@ function getEventWindowDateBounds(rows: OpsSignupRow[]): DateBounds {
 }
 
 export function ExportSignupsTable() {
+  const { selectedSeasonId } = useOpsSeason();
   const [storedViewState] = useState(() => loadStoredExportViewState());
   const [opsPassword] = useState<string | null>(() => {
     if (typeof window !== "undefined") {
@@ -394,6 +396,7 @@ export function ExportSignupsTable() {
     opsPassword
       ? {
           opsPassword,
+          ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
           viewState: serverViewState,
           limit: serverViewState.limit,
         }
@@ -405,6 +408,7 @@ export function ExportSignupsTable() {
     opsPassword
       ? {
           opsPassword,
+          ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
           viewState: normalizeSignupViewState({
             visibleColumns: DEFAULT_SIGNUPS_VIEW_STATE.visibleColumns,
             filters: [],

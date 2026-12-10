@@ -24,6 +24,7 @@ import { foldedIncludes } from "../../lib/search/fold";
 import { AddManualMemberModal } from "./AddManualMemberModal";
 import { MemberProfileDialog } from "./MemberProfileDialog";
 import { getStatusBadge } from "./statusBadge";
+import { useOpsSeason } from "./OpsSeasonContext";
 
 const OPS_PASSWORD_KEY = "ops_password";
 
@@ -431,14 +432,24 @@ export function MembersTable() {
   const [toast, setToast] = useState<UndoToast | null>(null);
   const toastIdRef = useRef(0);
 
+  const { selectedSeasonId } = useOpsSeason();
   const result = useQuery(
     api.applications.listSignupsForOpsView,
-    opsPassword ? { opsPassword, viewState: ALL_ROWS_VIEW_STATE, limit: 5000 } : "skip"
+    opsPassword
+      ? {
+          opsPassword,
+          viewState: ALL_ROWS_VIEW_STATE,
+          limit: 5000,
+          ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}),
+        }
+      : "skip"
   );
 
   const invitesResult = useQuery(
     api.opsManualInvites.listUnclaimedForOps,
-    opsPassword ? { opsPassword } : "skip"
+    opsPassword
+      ? { opsPassword, ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}) }
+      : "skip"
   );
 
   const setConfirmedFullPayment = useMutation(api.confirmedMembers.setFullPayment);

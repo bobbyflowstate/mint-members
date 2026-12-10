@@ -5,6 +5,7 @@ import { useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import clsx from "clsx";
 import { foldedIncludes } from "../../lib/search/fold";
+import { Id } from "../../../convex/_generated/dataModel";
 
 interface AllowlistEntry {
   _id: string;
@@ -19,9 +20,10 @@ interface AllowlistEntry {
 interface AllowlistTableProps {
   emails: AllowlistEntry[];
   opsPassword: string;
+  seasonId?: Id<"seasons">;
 }
 
-export function AllowlistTable({ emails, opsPassword }: AllowlistTableProps) {
+export function AllowlistTable({ emails, opsPassword, seasonId }: AllowlistTableProps) {
   const removeEmail = useMutation(api.allowlist.removeEmail);
   const removeEmails = useMutation(api.allowlist.removeEmails);
 
@@ -82,6 +84,7 @@ export function AllowlistTable({ emails, opsPassword }: AllowlistTableProps) {
       await removeEmail({
         email,
         opsPassword,
+        ...(seasonId ? { seasonId } : {}),
       });
       setSelectedEmails((prev) => {
         const newSet = new Set(prev);
@@ -110,6 +113,7 @@ export function AllowlistTable({ emails, opsPassword }: AllowlistTableProps) {
       await removeEmails({
         emails: Array.from(selectedEmails),
         opsPassword,
+        ...(seasonId ? { seasonId } : {}),
       });
       setSelectedEmails(new Set());
     } catch (error) {

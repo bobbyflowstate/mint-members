@@ -11,6 +11,7 @@ import { trainingModules } from "../../lib/training/modules";
 import type { OpsTrainingModuleCell } from "../../lib/training/opsStatus";
 import { STATUS_LABELS, type ModuleStatus } from "../../lib/training/status";
 import { MemberNameLink } from "./MemberNameLink";
+import { useOpsSeason } from "./OpsSeasonContext";
 
 const OPS_PASSWORD_KEY = "ops_password";
 
@@ -119,6 +120,7 @@ export function TrainingTable() {
   const [opsPassword] = useState<string | null>(() =>
     typeof window !== "undefined" ? sessionStorage.getItem(OPS_PASSWORD_KEY) : null
   );
+  const { selectedSeasonId } = useOpsSeason();
   const [tab, setTab] = useState<TrainingTab>("all");
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState<PendingAction | null>(null);
@@ -128,7 +130,9 @@ export function TrainingTable() {
 
   const rows = useQuery(
     api.training.listForOps,
-    opsPassword ? { opsPassword } : "skip"
+    opsPassword
+      ? { opsPassword, ...(selectedSeasonId ? { seasonId: selectedSeasonId } : {}) }
+      : "skip"
   ) as TrainingRow[] | undefined;
   const markComplete = useMutation(api.training.opsMarkComplete);
   const clearOverride = useMutation(api.training.opsClearOverride);
