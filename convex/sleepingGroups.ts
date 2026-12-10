@@ -6,31 +6,73 @@ import {
   requireActiveApplication,
 } from "./lib/profileValidators";
 import { buildSleepingGroupCreatedPayload, logEvent } from "./lib/events";
+import {
+  findPriorApplications,
+  matchesSeason,
+  resolveSeason,
+} from "./lib/seasons";
 
 /**
- * Shared shiftpod/tent list, same pattern as vehicles.
+ * Shared shiftpod/tent list, same cross-season pattern as vehicles.
  */
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    const application = await getActiveApplication(ctx);
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
+    const application = await getActiveApplication(ctx, args.seasonId);
     if (!application) {
       return [];
     }
 
+    const targetSeason = await resolveSeason(ctx, args.seasonId ?? application.seasonId);
     const groups = await ctx.db.query("sleeping_groups").collect();
-    // Only profiles with a live application count toward occupancy.
-    const profiles = await listActiveProfiles(ctx);
+    // Only profiles with a live application in this season count toward occupancy.
+    const seasonProfiles = await listActiveProfiles(ctx, args.seasonId);
+
+    const allProfiles = await ctx.db.query("attendee_profiles").collect();
+    const lockedGroupIds = new Set<string>();
+    for (const p of allProfiles) {
+      if (p.sleepingGroupId && !matchesSeason(p.seasonId, targetSeason)) {
+        lockedGroupIds.add(p.sleepingGroupId);
+      }
+    }
+
+    let priorGroupId: string | undefined;
+    const priors = await findPriorApplications(
+      ctx,
+      application.userId,
+      application.email,
+      targetSeason
+    );
+    for (const prior of priors) {
+      const priorProfile = await ctx.db
+        .query("attendee_profiles")
+        .withIndex("by_applicationId", (q) =>
+          q.eq("applicationId", prior.application._id)
+        )
+        .first();
+      if (priorProfile?.sleepingGroupId) {
+        priorGroupId = priorProfile.sleepingGroupId;
+        break;
+      }
+    }
 
     return groups
-      .map((group) => ({
-        _id: group._id,
-        name: group.name,
-        sleeperCount: profiles.filter(
+      .map((group) => {
+        const sleeperCount = seasonProfiles.filter(
           (profile) => profile.sleepingGroupId === group._id
-        ).length,
-        createdByMe: group.createdByUserId === application.userId,
-      }))
+        ).length;
+        return {
+          _id: group._id,
+          name: group.name,
+          sleeperCount,
+          createdByMe: group.createdByUserId === application.userId,
+          usedInCurrentSeason: sleeperCount > 0,
+          usedByMePreviously: priorGroupId === group._id,
+          lockedByPastSeason: lockedGroupIds.has(group._id),
+        };
+      })
       .sort((a, b) => a.name.localeCompare(b.name));
   },
 });
@@ -66,6 +108,7 @@ export const create = mutation({
     });
 
     await logEvent(ctx, {
+      seasonId: application.seasonId,
       applicationId: application._id,
       eventType: "sleeping_group_created",
       payload: buildSleepingGroupCreatedPayload({
@@ -80,8 +123,8 @@ export const create = mutation({
 });
 
 /**
- * Whoever added a shiftpod/tent can rename it later — names are shared
- * and visible to everyone.
+ * Whoever added a shiftpod/tent can rename it later — unless referenced by a
+ * past season's record.
  */
 export const update = mutation({
   args: {
@@ -97,6 +140,19 @@ export const update = mutation({
     }
     if (group.createdByUserId !== application.userId) {
       throw new Error("Only whoever added this shiftpod/tent can rename it");
+    }
+
+    const currentSeason = await resolveSeason(ctx, application.seasonId);
+    const allProfiles = await ctx.db.query("attendee_profiles").collect();
+    const usedInOtherSeason = allProfiles.some(
+      (profile) =>
+        profile.sleepingGroupId === args.groupId &&
+        !matchesSeason(profile.seasonId, currentSeason)
+    );
+    if (usedInOtherSeason) {
+      throw new Error(
+        "This shiftpod/tent is on a past season's record — add a new one instead so previous year records stay accurate"
+      );
     }
 
     const name = args.name.trim();
@@ -119,6 +175,7 @@ export const update = mutation({
     });
 
     await logEvent(ctx, {
+      seasonId: application.seasonId,
       applicationId: application._id,
       eventType: "sleeping_group_updated",
       payload: {

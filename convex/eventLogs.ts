@@ -1,5 +1,10 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import {
+  getActiveSeason,
+  LEGACY_DEFAULT_YEAR,
+  resolveSeason,
+} from "./lib/seasons";
 
 /**
  * Maximum payload size in characters (to prevent oversized logs)
@@ -11,6 +16,7 @@ const MAX_PAYLOAD_SIZE = 10000;
  */
 export const storeEvent = mutation({
   args: {
+    seasonId: v.optional(v.id("seasons")),
     applicationId: v.optional(v.id("applications")),
     stripeSessionId: v.optional(v.string()),
     eventType: v.union(
@@ -35,7 +41,17 @@ export const storeEvent = mutation({
       payload = payload.substring(0, MAX_PAYLOAD_SIZE) + "...[truncated]";
     }
 
+    let seasonId = args.seasonId;
+    if (!seasonId && args.applicationId) {
+      const app = await ctx.db.get(args.applicationId);
+      seasonId = app?.seasonId;
+    }
+    if (!seasonId) {
+      seasonId = (await getActiveSeason(ctx))?._id;
+    }
+
     const eventId = await ctx.db.insert("event_logs", {
+      seasonId,
       applicationId: args.applicationId,
       stripeSessionId: args.stripeSessionId,
       eventType: args.eventType,
@@ -65,24 +81,48 @@ export const getByApplicationId = query({
 });
 
 /**
- * Query recent events with pagination
+ * Query recent events with pagination, optionally filtered by season
  */
 export const listRecent = query({
   args: {
     limit: v.optional(v.number()),
+    seasonId: v.optional(v.id("seasons")),
   },
   handler: async (ctx, args) => {
     const limit = args.limit ?? 50;
-    return await ctx.db
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    if (!targetSeason) {
+      return await ctx.db
+        .query("event_logs")
+        .withIndex("by_createdAt")
+        .order("desc")
+        .take(limit);
+    }
+
+    const seasonEvents = await ctx.db
       .query("event_logs")
-      .withIndex("by_createdAt")
+      .withIndex("by_season_createdAt", (q) => q.eq("seasonId", targetSeason._id))
       .order("desc")
       .take(limit);
+
+    if (targetSeason.year !== LEGACY_DEFAULT_YEAR) {
+      return seasonEvents;
+    }
+
+    const legacyEvents = await ctx.db
+      .query("event_logs")
+      .withIndex("by_season_createdAt", (q) => q.eq("seasonId", undefined))
+      .order("desc")
+      .take(limit);
+
+    return [...seasonEvents, ...legacyEvents]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
   },
 });
 
 /**
- * Query events by type
+ * Query events by type, optionally filtered by season
  */
 export const getByEventType = query({
   args: {
@@ -101,13 +141,41 @@ export const getByEventType = query({
       v.literal("training_override_cleared")
     ),
     limit: v.optional(v.number()),
+    seasonId: v.optional(v.id("seasons")),
   },
   handler: async (ctx, args) => {
     const limit = args.limit ?? 50;
-    return await ctx.db
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    if (!targetSeason) {
+      return await ctx.db
+        .query("event_logs")
+        .withIndex("by_eventType", (q) => q.eq("eventType", args.eventType))
+        .order("desc")
+        .take(limit);
+    }
+
+    const seasonEvents = await ctx.db
       .query("event_logs")
-      .withIndex("by_eventType", (q) => q.eq("eventType", args.eventType))
+      .withIndex("by_season_eventType_createdAt", (q) =>
+        q.eq("seasonId", targetSeason._id).eq("eventType", args.eventType)
+      )
       .order("desc")
       .take(limit);
+
+    if (targetSeason.year !== LEGACY_DEFAULT_YEAR) {
+      return seasonEvents;
+    }
+
+    const legacyEvents = await ctx.db
+      .query("event_logs")
+      .withIndex("by_season_eventType_createdAt", (q) =>
+        q.eq("seasonId", undefined).eq("eventType", args.eventType)
+      )
+      .order("desc")
+      .take(limit);
+
+    return [...seasonEvents, ...legacyEvents]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, limit);
   },
 });

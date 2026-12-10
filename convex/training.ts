@@ -9,6 +9,12 @@ import { summarizeOpsTraining } from "../src/lib/training/opsStatus";
 import { getCurrentUserEmail, requireOpsPassword } from "./lib/auth";
 import { logEvent } from "./lib/events";
 import { countsForLogistics } from "./lib/profileValidators";
+import {
+  findUserApplicationForSeason,
+  getActiveSeason,
+  matchesSeason,
+  resolveSeason,
+} from "./lib/seasons";
 
 type ProgressArgs = {
   moduleSlug: string;
@@ -44,10 +50,8 @@ export async function requireActiveTrainingMember(
   ctx: Pick<MutationCtx, "db">,
   userId: Id<"users">
 ) {
-  const application = await ctx.db
-    .query("applications")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .first();
+  const activeSeason = await getActiveSeason(ctx);
+  const application = await findUserApplicationForSeason(ctx, userId, activeSeason);
   if (!countsForLogistics(application)) {
     throw new Error("You need an active application to update training progress");
   }
@@ -193,23 +197,24 @@ export const completeMine = mutation({
 });
 
 /**
- * One row per active member with their status on each required training
- * module — what /ops/training lists and exports.
- *
- * Reads every progress record rather than only completions so ops can tell
- * "started and stalled" from "never opened it", and so a completion under a
- * retired module version still shows as a retake.
+ * One row per active member in the target season (defaults to active season)
+ * with their status on each required training module — what /ops/training
+ * lists and exports.
  */
 export const listForOps = query({
-  args: { opsPassword: v.optional(v.string()) },
+  args: {
+    opsPassword: v.optional(v.string()),
+    seasonId: v.optional(v.id("seasons")),
+  },
   handler: async (ctx, args) => {
     if (!args.opsPassword) {
       return [];
     }
     requireOpsPassword(args.opsPassword);
 
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
     const applications = (await ctx.db.query("applications").collect()).filter(
-      countsForLogistics
+      (app) => countsForLogistics(app) && matchesSeason(app.seasonId, targetSeason)
     );
     const records = await ctx.db.query("training_progress").collect();
 
@@ -250,9 +255,7 @@ const EMPTY_STATE = "{}";
 
 /**
  * Mark a module complete on a member's behalf, against the module's current
- * version. Deliberately skips the completion checks `completeProgressRecord`
- * runs — that is the whole point of an override — and stamps who did it so a
- * marked completion is never mistaken for an earned one.
+ * version.
  */
 export async function markCompleteRecord(
   ctx: Pick<MutationCtx, "db">,
@@ -298,9 +301,7 @@ export async function markCompleteRecord(
 }
 
 /**
- * Undo an ops override. Refuses to touch a completion the member earned —
- * clearing one of those would delete real work, and ops asking for it means
- * they picked the wrong row.
+ * Undo an ops override.
  */
 export async function clearOverrideRecord(
   ctx: Pick<MutationCtx, "db">,
@@ -318,8 +319,6 @@ export async function clearOverrideRecord(
   }
 
   if (existing.state === EMPTY_STATE) {
-    // Nothing of the member's under it — take the row out entirely so they
-    // read as "not started" rather than half-way through.
     await ctx.db.delete(existing._id);
     return { id: existing._id, moduleVersion, deleted: true };
   }
@@ -363,6 +362,7 @@ export const opsMarkComplete = mutation({
 
     if (!result.alreadyComplete) {
       await logEvent(ctx, {
+        seasonId: application.seasonId,
         applicationId: application._id,
         eventType: "training_marked_complete",
         payload: {
@@ -393,6 +393,7 @@ export const opsClearOverride = mutation({
     const result = await clearOverrideRecord(ctx, application.userId, args.moduleSlug);
 
     await logEvent(ctx, {
+      seasonId: application.seasonId,
       applicationId: application._id,
       eventType: "training_override_cleared",
       payload: {

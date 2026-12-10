@@ -111,6 +111,31 @@ const eventType = v.union(
 export default defineSchema({
   ...authTables,
 
+  /**
+   * Seasons - yearly Burning Man instances (e.g., 2026, 2027, 2028).
+   * Exactly one season should have isActive: true at any time.
+   */
+  seasons: defineTable({
+    year: v.string(),
+    name: v.string(),
+    isActive: v.boolean(),
+    burningManStartDate: v.string(),
+    burningManEndDate: v.string(),
+    earliestArrival: v.string(),
+    latestDeparture: v.string(),
+    departureCutoff: v.string(),
+    reservationFeeCents: v.number(),
+    maxMembers: v.number(),
+    applicationsOpen: v.boolean(),
+    paymentsEnabled: v.boolean(),
+    newbieInvitesEnabled: v.boolean(),
+    allowlistEnabled: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_year", ["year"])
+    .index("by_isActive", ["isActive"]),
+
   training_progress: defineTable({
     userId: v.id("users"),
     moduleSlug: v.string(),
@@ -128,6 +153,7 @@ export default defineSchema({
     .index("by_module_version", ["moduleSlug", "moduleVersion"]),
 
   published_shift_schedules: defineTable({
+    seasonId: v.optional(v.id("seasons")),
     rows: v.array(v.object({
       date: v.string(),
       task: v.string(),
@@ -138,12 +164,13 @@ export default defineSchema({
     })),
     publishedAt: v.number(),
     publishedBy: v.string(),
-  }),
+  }).index("by_seasonId", ["seasonId"]),
 
   /**
    * Applications table - stores member reservation applications
    */
   applications: defineTable({
+    seasonId: v.optional(v.id("seasons")),
     userId: v.id("users"), // Link to authenticated user
     firstName: v.string(),
     lastName: v.string(),
@@ -171,12 +198,17 @@ export default defineSchema({
     .index("by_email", ["email"])
     .index("by_arrival", ["arrival"])
     .index("by_departure", ["departure"])
-    .index("by_createdAt", ["createdAt"]),
+    .index("by_createdAt", ["createdAt"])
+    .index("by_season_userId", ["seasonId", "userId"])
+    .index("by_season_email", ["seasonId", "email"])
+    .index("by_season_status", ["seasonId", "status"])
+    .index("by_season_createdAt", ["seasonId", "createdAt"]),
 
   /**
    * Confirmed member details - post-confirmation logistics data
    */
   confirmed_members: defineTable({
+    seasonId: v.optional(v.id("seasons")),
     userId: v.id("users"),
     applicationId: v.id("applications"),
     hasBurningManTicket: v.boolean(),
@@ -189,11 +221,13 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_userId", ["userId"])
-    .index("by_applicationId", ["applicationId"]),
+    .index("by_applicationId", ["applicationId"])
+    .index("by_season_userId", ["seasonId", "userId"])
+    .index("by_seasonId", ["seasonId"]),
 
   /**
-   * Vehicles - shared, growing list referenced by attendee profiles.
-   * Independent of any one member's application status.
+   * Vehicles - shared, reusable across seasons. Occupancy is calculated
+   * per season from attendee_profiles.
    */
   vehicles: defineTable({
     name: v.string(),
@@ -208,7 +242,7 @@ export default defineSchema({
   }).index("by_name", ["name"]),
 
   /**
-   * Sleeping groups - shared shiftpod/tent list, same pattern as vehicles.
+   * Sleeping groups - shared shiftpod/tent list, reusable across seasons.
    */
   sleeping_groups: defineTable({
     name: v.string(),
@@ -219,11 +253,13 @@ export default defineSchema({
 
   /**
    * Attendee profiles - logistics details any member with an active
-   * application fills in incrementally. All fields optional so sections
-   * can be saved independently; completeness is computed client-side.
+   * application fills in incrementally. One profile per application/season.
+   * All fields optional so sections can be saved independently;
+   * completeness is computed client-side.
    * Successor to confirmed_members (which is kept for legacy fallback).
    */
   attendee_profiles: defineTable({
+    seasonId: v.optional(v.id("seasons")),
     userId: v.id("users"),
     applicationId: v.id("applications"),
     hasTicket: v.optional(v.boolean()),
@@ -242,6 +278,8 @@ export default defineSchema({
     playaName: v.optional(v.string()),
     profilePhotoStorageId: v.optional(v.id("_storage")),
     requests: v.optional(v.string()),
+    seededFromYear: v.optional(v.string()),
+    numBurnsAutoIncremented: v.optional(v.boolean()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -249,13 +287,16 @@ export default defineSchema({
     .index("by_applicationId", ["applicationId"])
     .index("by_vehicleId", ["vehicleId"])
     .index("by_sleepingVehicleId", ["sleepingVehicleId"])
-    .index("by_sleepingGroupId", ["sleepingGroupId"]),
+    .index("by_sleepingGroupId", ["sleepingGroupId"])
+    .index("by_season_userId", ["seasonId", "userId"])
+    .index("by_seasonId", ["seasonId"]),
 
   /**
    * Ops signup projection rows - denormalized row per application for
    * cross-table ops querying and export.
    */
   ops_signup_rows: defineTable({
+    seasonId: v.optional(v.id("seasons")),
     applicationId: v.id("applications"),
     userId: v.id("users"),
     email: v.string(),
@@ -288,12 +329,15 @@ export default defineSchema({
     .index("by_status", ["status"])
     .index("by_arrival", ["arrival"])
     .index("by_departure", ["departure"])
-    .index("by_createdAt", ["applicationCreatedAt"]),
+    .index("by_createdAt", ["applicationCreatedAt"])
+    .index("by_season_createdAt", ["seasonId", "applicationCreatedAt"])
+    .index("by_season_status", ["seasonId", "status"]),
 
   /**
    * Ops authorizations - tracks approval/denial of early departure requests
    */
   ops_authorizations: defineTable({
+    seasonId: v.optional(v.id("seasons")),
     applicationId: v.id("applications"),
     approverEmail: v.string(),
     status: opsAuthorizationStatus,
@@ -303,12 +347,14 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_applicationId", ["applicationId"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_seasonId", ["seasonId"]),
 
   /**
    * Event logs - audit trail for all important events
    */
   event_logs: defineTable({
+    seasonId: v.optional(v.id("seasons")),
     applicationId: v.optional(v.id("applications")),
     stripeSessionId: v.optional(v.string()),
     eventType: eventType,
@@ -318,7 +364,9 @@ export default defineSchema({
   })
     .index("by_applicationId", ["applicationId"])
     .index("by_createdAt", ["createdAt"])
-    .index("by_eventType", ["eventType"]),
+    .index("by_eventType", ["eventType"])
+    .index("by_season_createdAt", ["seasonId", "createdAt"])
+    .index("by_season_eventType_createdAt", ["seasonId", "eventType", "createdAt"]),
 
   /**
    * Config table - stores key/value configuration
@@ -333,9 +381,10 @@ export default defineSchema({
   }).index("by_key", ["key"]),
 
   /**
-   * Email allowlist - controls who can submit applications
+   * Email allowlist - controls who can submit applications per season
    */
   email_allowlist: defineTable({
+    seasonId: v.optional(v.id("seasons")),
     email: v.string(),        // Normalized to lowercase
     addedBy: v.string(),      // Email of ops user who added
     addedAt: v.number(),
@@ -349,13 +398,16 @@ export default defineSchema({
     notes: v.optional(v.string()),
   })
     .index("by_email", ["email"])
-    .index("by_addedAt", ["addedAt"]),
+    .index("by_addedAt", ["addedAt"])
+    .index("by_season_email", ["seasonId", "email"])
+    .index("by_season_addedAt", ["seasonId", "addedAt"]),
 
   /**
    * Ops-manually-added members — people confirmed outside the normal flow.
    * Once the person signs in and claims the invite, a confirmed application is created.
    */
   ops_manual_invites: defineTable({
+    seasonId: v.optional(v.id("seasons")),
     email: v.string(),
     firstName: v.string(),
     lastName: v.string(),
@@ -377,9 +429,12 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_email", ["email"])
-    .index("by_createdAt", ["createdAt"]),
+    .index("by_createdAt", ["createdAt"])
+    .index("by_season_email", ["seasonId", "email"])
+    .index("by_season_createdAt", ["seasonId", "createdAt"]),
 
   newbie_invites: defineTable({
+    seasonId: v.optional(v.id("seasons")),
     sponsorUserId: v.id("users"),
     sponsorApplicationId: v.id("applications"),
     sponsorEmail: v.string(),
@@ -403,5 +458,8 @@ export default defineSchema({
   })
     .index("by_newbieEmail", ["newbieEmail"])
     .index("by_sponsorUserId", ["sponsorUserId"])
-    .index("by_createdAt", ["createdAt"]),
+    .index("by_createdAt", ["createdAt"])
+    .index("by_season_newbieEmail", ["seasonId", "newbieEmail"])
+    .index("by_season_sponsorUserId", ["seasonId", "sponsorUserId"])
+    .index("by_season_createdAt", ["seasonId", "createdAt"]),
 });

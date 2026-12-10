@@ -2,6 +2,7 @@ import { mutation, MutationCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { requireOpsPassword } from "./lib/auth";
+import { matchesSeason, resolveApplicationSeason } from "./lib/seasons";
 
 const OPS_SIGNUP_ROW_SOURCE_VERSION = 1;
 
@@ -38,13 +39,18 @@ export async function upsertOpsSignupRow(
     .withIndex("by_applicationId", (q) => q.eq("applicationId", applicationId))
     .first();
 
-  const newbieInvite =
-    application.memberType === "newbie"
-      ? await ctx.db
-          .query("newbie_invites")
-          .withIndex("by_newbieEmail", (q) => q.eq("newbieEmail", application.email))
-          .first()
-      : null;
+  let newbieInvite = null;
+  if (application.memberType === "newbie") {
+    const appSeason = await resolveApplicationSeason(ctx, application.seasonId);
+    const invites = await ctx.db
+      .query("newbie_invites")
+      .withIndex("by_newbieEmail", (q) => q.eq("newbieEmail", application.email))
+      .collect();
+    newbieInvite =
+      invites.find((inv) => inv.applicationId === application._id) ??
+      invites.find((inv) => matchesSeason(inv.seasonId, appSeason)) ??
+      null;
+  }
 
   // Attendee profile supersedes the legacy confirmed_members record; fall
   // back so pre-profile rows keep their values.
@@ -60,6 +66,7 @@ export async function upsertOpsSignupRow(
       attendeeProfile.vehiclePassStatus === "have_extra"
     : (confirmedMember?.hasVehiclePass ?? false);
   const mergedRow = {
+    seasonId: application.seasonId,
     applicationId: application._id,
     userId: application.userId,
     email: application.email,

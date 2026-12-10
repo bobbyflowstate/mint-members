@@ -37,6 +37,14 @@ function createQueryMock({
   let applicationsQueryCount = 0;
 
   return vi.fn((table: string) => {
+    if (table === "seasons") {
+      return {
+        withIndex: vi.fn().mockReturnValue({
+          first: vi.fn().mockResolvedValue(null),
+        }),
+      };
+    }
+
     if (table === "applications") {
       applicationsQueryCount += 1;
       if (applicationsQueryCount === 1) {
@@ -51,8 +59,9 @@ function createQueryMock({
 
     if (table === "config") {
       return {
+        collect: vi.fn().mockResolvedValue([{ key: "maxMembers", value: maxMembers }]),
         withIndex: vi.fn().mockReturnValue({
-          first: vi.fn().mockResolvedValue({ value: maxMembers }),
+          first: vi.fn().mockResolvedValue(null),
         }),
       };
     }

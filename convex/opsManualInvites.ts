@@ -3,6 +3,14 @@ import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { requireOpsPassword, getCurrentUserEmail } from "./lib/auth";
 import { upsertOpsSignupRow } from "./opsSignupRows";
+import { seedReturningMemberProfileIfNeeded } from "./attendeeProfiles";
+import {
+  findEmailApplicationForSeason,
+  findUserApplicationForSeason,
+  getActiveSeason,
+  matchesSeason,
+  resolveSeason,
+} from "./lib/seasons";
 
 const arrivalDepartureTime = v.union(
   v.literal("12:01 am to 11.00 am"),
@@ -13,6 +21,7 @@ const arrivalDepartureTime = v.union(
 export const add = mutation({
   args: {
     opsPassword: v.string(),
+    seasonId: v.optional(v.id("seasons")),
     email: v.string(),
     firstName: v.string(),
     lastName: v.string(),
@@ -28,36 +37,45 @@ export const add = mutation({
   handler: async (ctx, args) => {
     requireOpsPassword(args.opsPassword);
 
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
     const normalizedEmail = args.email.trim().toLowerCase();
     const now = Date.now();
 
-    const existingInvite = await ctx.db
+    const existingInvites = await ctx.db
       .query("ops_manual_invites")
       .withIndex("by_email", (q) => q.eq("email", normalizedEmail))
-      .first();
+      .collect();
+    const existingInvite = existingInvites.find((inv) =>
+      matchesSeason(inv.seasonId, targetSeason)
+    );
 
     if (existingInvite) {
       throw new Error(`A manual invite already exists for ${normalizedEmail}`);
     }
 
-    const existingApp = await ctx.db
-      .query("applications")
-      .withIndex("by_email", (q) => q.eq("email", normalizedEmail))
-      .first();
+    const existingApp = await findEmailApplicationForSeason(
+      ctx,
+      normalizedEmail,
+      targetSeason
+    );
 
     if (existingApp) {
       throw new Error(`${normalizedEmail} already has an application in the system`);
     }
 
-    const existingAllowlist = await ctx.db
+    const allowlistMatches = await ctx.db
       .query("email_allowlist")
       .withIndex("by_email", (q) => q.eq("email", normalizedEmail))
-      .first();
+      .collect();
+    const existingAllowlist = allowlistMatches.find((entry) =>
+      matchesSeason(entry.seasonId, targetSeason)
+    );
 
     const addedBy = await getCurrentUserEmail(ctx);
 
     if (!existingAllowlist) {
       await ctx.db.insert("email_allowlist", {
+        seasonId: targetSeason?._id,
         email: normalizedEmail,
         addedBy,
         addedAt: now,
@@ -67,6 +85,7 @@ export const add = mutation({
     }
 
     const inviteId = await ctx.db.insert("ops_manual_invites", {
+      seasonId: targetSeason?._id,
       email: normalizedEmail,
       firstName: args.firstName.trim(),
       lastName: args.lastName.trim(),
@@ -88,15 +107,21 @@ export const add = mutation({
 });
 
 export const listUnclaimedForOps = query({
-  args: { opsPassword: v.string() },
+  args: {
+    opsPassword: v.string(),
+    seasonId: v.optional(v.id("seasons")),
+  },
   handler: async (ctx, args) => {
     requireOpsPassword(args.opsPassword);
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
     const all = await ctx.db
       .query("ops_manual_invites")
       .withIndex("by_createdAt")
       .order("desc")
       .collect();
-    return all.filter((invite) => !invite.claimedAt);
+    return all.filter(
+      (invite) => !invite.claimedAt && matchesSeason(invite.seasonId, targetSeason)
+    );
   },
 });
 
@@ -109,10 +134,12 @@ export const getMyPendingInvite = query({
     const user = await ctx.db.get(userId);
     if (!user?.email) return null;
 
-    const invite = await ctx.db
+    const activeSeason = await getActiveSeason(ctx);
+    const invites = await ctx.db
       .query("ops_manual_invites")
       .withIndex("by_email", (q) => q.eq("email", user.email!.toLowerCase()))
-      .first();
+      .collect();
+    const invite = invites.find((row) => matchesSeason(row.seasonId, activeSeason));
 
     if (!invite || invite.claimedAt || invite.cancelled) return null;
     return invite;
@@ -196,11 +223,13 @@ export const claim = mutation({
     }
 
     const userEmail = user.email.toLowerCase();
+    const activeSeason = await getActiveSeason(ctx);
 
-    const invite = await ctx.db
+    const invites = await ctx.db
       .query("ops_manual_invites")
       .withIndex("by_email", (q) => q.eq("email", userEmail))
-      .first();
+      .collect();
+    const invite = invites.find((row) => matchesSeason(row.seasonId, activeSeason));
 
     if (!invite) {
       throw new Error("No manual invite found for your email");
@@ -212,18 +241,21 @@ export const claim = mutation({
       throw new Error("This invite has been cancelled");
     }
 
-    const existingApp = await ctx.db
-      .query("applications")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .first();
+    const existingApp = await findUserApplicationForSeason(
+      ctx,
+      userId,
+      activeSeason
+    );
 
     if (existingApp) {
       throw new Error("You already have an application");
     }
 
     const now = Date.now();
+    const seasonId = invite.seasonId ?? activeSeason?._id;
 
     const applicationId = await ctx.db.insert("applications", {
+      seasonId,
       userId,
       firstName: invite.firstName,
       lastName: invite.lastName,
@@ -244,6 +276,7 @@ export const claim = mutation({
     });
 
     await ctx.db.insert("confirmed_members", {
+      seasonId,
       userId,
       applicationId,
       hasBurningManTicket: false,
@@ -259,6 +292,11 @@ export const claim = mutation({
       claimedAt: now,
       updatedAt: now,
     });
+
+    const createdApp = await ctx.db.get(applicationId);
+    if (createdApp) {
+      await seedReturningMemberProfileIfNeeded(ctx, createdApp);
+    }
 
     await upsertOpsSignupRow(ctx, applicationId);
 

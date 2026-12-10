@@ -10,19 +10,25 @@ import {
   buildOpsOverrideDeniedPayload,
   buildMutationFailedPayload,
 } from "./lib/events";
-import { CONFIG_DEFAULTS, parseMaxMembers } from "./config";
 import { upsertOpsSignupRow } from "./opsSignupRows";
+import { seedReturningMemberProfileIfNeeded } from "./attendeeProfiles";
 import { normalizeSignupViewState } from "../src/lib/opsSignupsView/types";
 import {
   compareSignups,
   matchesSignupFilters,
 } from "../src/lib/opsSignupsView/evaluate";
 import { countsTowardCapacity } from "./lib/capacity";
+import {
+  findEmailApplicationForSeason,
+  findMostRecentPriorApplication,
+  findUserApplicationForSeason,
+  getActiveSeason,
+  getSeasonSettings,
+  LEGACY_DEFAULT_YEAR,
+  matchesSeason,
+  resolveSeason,
+} from "./lib/seasons";
 
-/**
- * Create a draft application from form submission
- * Requires authentication. Links application to the authenticated user.
- */
 /**
  * Time of arrival/departure options
  */
@@ -32,6 +38,10 @@ const arrivalDepartureTime = v.union(
   v.literal("6.01 pm to 12.00 am")
 );
 
+/**
+ * Create a draft application from form submission for the active season.
+ * Requires authentication. Links application to the authenticated user.
+ */
 export const createDraftApplication = mutation({
   args: {
     firstName: v.string(),
@@ -60,42 +70,41 @@ export const createDraftApplication = mutation({
     }
     const userEmail = user.email.toLowerCase();
 
-    // Check allowlist enforcement
-    const allowlistConfig = await ctx.db
-      .query("config")
-      .withIndex("by_key", (q) => q.eq("key", "allowlistEnabled"))
-      .first();
-    const allowlistEnabled = allowlistConfig?.value === "true";
+    const activeSeason = await getActiveSeason(ctx);
+    const settings = await getSeasonSettings(ctx, activeSeason);
 
-    const emailEntry = await ctx.db
+    if (!settings.applicationsOpen) {
+      throw new Error("Applications are currently closed for this season.");
+    }
+
+    // Check allowlist enforcement for the active season
+    const emailEntries = await ctx.db
       .query("email_allowlist")
       .withIndex("by_email", (q) => q.eq("email", userEmail))
-      .first();
+      .collect();
+    const emailEntry =
+      emailEntries.find((entry) => matchesSeason(entry.seasonId, activeSeason)) ??
+      null;
 
-    if (allowlistEnabled && !emailEntry) {
+    if (settings.allowlistEnabled && !emailEntry) {
       throw new Error(
         "Applications are currently only open to approved alumni or sponsored newbies."
       );
     }
 
-    // Check if user already has an application
-    const existingApplication = await ctx.db
-      .query("applications")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .first();
+    // Check if user already has an application for the active season
+    const existingApplication = await findUserApplicationForSeason(
+      ctx,
+      userId,
+      activeSeason
+    );
 
     if (existingApplication) {
-      throw new Error("You already have an application. Please contact us if you need to make changes.");
+      throw new Error("You already have an application for this season. Please contact us if you need to make changes.");
     }
 
     const now = Date.now();
-
-    // Get departure cutoff from config (database override or default)
-    const cutoffConfig = await ctx.db
-      .query("config")
-      .withIndex("by_key", (q) => q.eq("key", "departureCutoff"))
-      .first();
-    const departureCutoff = cutoffConfig?.value ?? CONFIG_DEFAULTS.departureCutoff;
+    const departureCutoff = settings.departureCutoff;
 
     // Check if departure is before cutoff (requires ops review)
     const departureDate = new Date(args.departure);
@@ -108,8 +117,9 @@ export const createDraftApplication = mutation({
     const memberType = emailEntry?.memberType ?? "alumni";
 
     try {
-      // Insert the application
+      // Insert the application scoped to the active season
       const applicationId = await ctx.db.insert("applications", {
+        seasonId: activeSeason?._id,
         userId,
         firstName: args.firstName.trim(),
         lastName: args.lastName.trim(),
@@ -132,22 +142,30 @@ export const createDraftApplication = mutation({
       });
 
       if (memberType === "newbie") {
-        const invite = await ctx.db
+        const invites = await ctx.db
           .query("newbie_invites")
           .withIndex("by_newbieEmail", (q) => q.eq("newbieEmail", userEmail))
-          .first();
+          .collect();
+        const invite = invites.find(
+          (inv) => matchesSeason(inv.seasonId, activeSeason) && !inv.applicationId
+        );
 
-        if (invite && !invite.applicationId) {
+        if (invite) {
           await ctx.db.patch(invite._id, {
             applicationId,
             updatedAt: now,
           });
         }
       }
+      const createdApp = await ctx.db.get(applicationId);
+      if (createdApp) {
+        await seedReturningMemberProfileIfNeeded(ctx, createdApp);
+      }
       await upsertOpsSignupRow(ctx, applicationId);
 
       // Log form submitted event
       await logEvent(ctx, {
+        seasonId: activeSeason?._id,
         applicationId,
         eventType: "form_submitted",
         payload: buildFormSubmittedPayload({
@@ -163,6 +181,7 @@ export const createDraftApplication = mutation({
       // Log invalid departure event if early departure requested
       if (requiresOpsReview) {
         await logEvent(ctx, {
+          seasonId: activeSeason?._id,
           applicationId,
           eventType: "invalid_departure",
           payload: buildInvalidDeparturePayload({
@@ -183,6 +202,7 @@ export const createDraftApplication = mutation({
     } catch (error) {
       // Log mutation failure
       await logEvent(ctx, {
+        seasonId: activeSeason?._id,
         eventType: "mutation_failed",
         payload: buildMutationFailedPayload({
           mutationName: "createDraftApplication",
@@ -197,14 +217,53 @@ export const createDraftApplication = mutation({
 });
 
 /**
+ * Returning-member prefill for the active season's application form.
+ * Returns durable contact/dietary fields from the member's most recent
+ * prior-season application; arrival/departure dates are intentionally omitted.
+ */
+export const getPrefillForActiveSeason = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) {
+      return null;
+    }
+
+    const user = await ctx.db.get(userId);
+    const activeSeason = await getActiveSeason(ctx);
+    const prior = await findMostRecentPriorApplication(
+      ctx,
+      userId,
+      user?.email,
+      activeSeason
+    );
+
+    if (!prior) {
+      return null;
+    }
+
+    return {
+      sourceYear: prior.season?.year ?? LEGACY_DEFAULT_YEAR,
+      firstName: prior.application.firstName,
+      lastName: prior.application.lastName,
+      phone: prior.application.phone,
+      dietaryPreference: prior.application.dietaryPreference || "omnivore",
+      allergyFlag: prior.application.allergyFlag,
+      allergyNotes: prior.application.allergyNotes ?? "",
+    };
+  },
+});
+
+/**
  * One-off admin backfill:
- * Re-evaluate existing applications against the current departure cutoff and
+ * Re-evaluate existing applications for a season against its departure cutoff and
  * move eligible pending_payment applications into needs_ops_review.
  */
 export const backfillNeedsOpsReviewFromCutoff = mutation({
   args: {
     opsPassword: v.string(),
     dryRun: v.optional(v.boolean()),
+    seasonId: v.optional(v.id("seasons")),
   },
   handler: async (ctx, args) => {
     requireOpsPassword(args.opsPassword);
@@ -213,14 +272,13 @@ export const backfillNeedsOpsReviewFromCutoff = mutation({
     const now = Date.now();
     const actor = await getCurrentUserEmail(ctx);
 
-    // Get current cutoff from config (database override or default)
-    const cutoffConfig = await ctx.db
-      .query("config")
-      .withIndex("by_key", (q) => q.eq("key", "departureCutoff"))
-      .first();
-    const departureCutoff = cutoffConfig?.value ?? CONFIG_DEFAULTS.departureCutoff;
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    const settings = await getSeasonSettings(ctx, targetSeason);
+    const departureCutoff = settings.departureCutoff;
 
-    const allApplications = await ctx.db.query("applications").collect();
+    const allApplications = (await ctx.db.query("applications").collect()).filter(
+      (app) => matchesSeason(app.seasonId, targetSeason)
+    );
 
     let eligibleForReview = 0;
     let alreadyNeedsReview = 0;
@@ -265,6 +323,7 @@ export const backfillNeedsOpsReviewFromCutoff = mutation({
       await upsertOpsSignupRow(ctx, application._id);
 
       await logEvent(ctx, {
+        seasonId: application.seasonId,
         applicationId: application._id,
         eventType: "invalid_departure",
         payload: buildInvalidDeparturePayload({
@@ -325,6 +384,7 @@ export const setOpsOverride = mutation({
 
     // Create ops authorization record
     await ctx.db.insert("ops_authorizations", {
+      seasonId: application.seasonId,
       applicationId: args.applicationId,
       approverEmail: args.approverEmail,
       status: args.approved ? "approved" : "denied",
@@ -344,6 +404,7 @@ export const setOpsOverride = mutation({
 
       // Log approval event
       await logEvent(ctx, {
+        seasonId: application.seasonId,
         applicationId: args.applicationId,
         eventType: "ops_override_granted",
         payload: buildOpsOverrideGrantedPayload({
@@ -365,6 +426,7 @@ export const setOpsOverride = mutation({
 
       // Log denial event
       await logEvent(ctx, {
+        seasonId: application.seasonId,
         applicationId: args.applicationId,
         eventType: "ops_override_denied",
         payload: buildOpsOverrideDeniedPayload({
@@ -386,27 +448,26 @@ export const setOpsOverride = mutation({
 });
 
 /**
- * Get capacity status — how many confirmed reservations vs. the max
- * Used by frontend to show sold-out state and by backend to enforce the hard cap
+ * Get capacity status for a season (defaults to active season) —
+ * how many confirmed reservations vs. the max.
  */
 export const getCapacityStatus = query({
-  args: {},
-  handler: async (ctx) => {
-    // Get max members from config (database override or default)
-    const maxMembersConfig = await ctx.db
-      .query("config")
-      .withIndex("by_key", (q) => q.eq("key", "maxMembers"))
-      .first();
-    const maxMembers = parseMaxMembers(
-      maxMembersConfig?.value ?? CONFIG_DEFAULTS.maxMembers
-    );
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    const settings = await getSeasonSettings(ctx, targetSeason);
+    const maxMembers = settings.maxMembers;
 
-    // Count confirmed applications (paid reservations)
+    // Count confirmed applications for this season only
     const confirmed = await ctx.db
       .query("applications")
       .withIndex("by_status", (q) => q.eq("status", "confirmed"))
       .collect();
-    const confirmedCount = confirmed.filter(countsTowardCapacity).length;
+    const confirmedCount = confirmed.filter(
+      (app) => matchesSeason(app.seasonId, targetSeason) && countsTowardCapacity(app)
+    ).length;
 
     // 0 means unlimited
     const isFull = maxMembers > 0 && confirmedCount >= maxMembers;
@@ -427,33 +488,47 @@ export const getById = query({
 });
 
 /**
- * Get the current user's application
+ * Get the current user's application for the requested season (defaults to active season)
  */
 export const getMyApplication = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
       return null;
     }
-    
-    return await ctx.db
-      .query("applications")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .first();
+
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    const byUser = await findUserApplicationForSeason(ctx, userId, targetSeason);
+    if (byUser) {
+      return byUser;
+    }
+
+    // Fallback by email for historical viewing if auth record was recreated
+    if (args.seasonId) {
+      const user = await ctx.db.get(userId);
+      if (user?.email) {
+        return await findEmailApplicationForSeason(ctx, user.email, targetSeason);
+      }
+    }
+
+    return null;
   },
 });
 
 /**
- * Get application by email
+ * Get application by email for the requested season (defaults to active season)
  */
 export const getByEmail = query({
-  args: { email: v.string() },
+  args: {
+    email: v.string(),
+    seasonId: v.optional(v.id("seasons")),
+  },
   handler: async (ctx, args) => {
-    return await ctx.db
-      .query("applications")
-      .withIndex("by_email", (q) => q.eq("email", args.email.toLowerCase()))
-      .first();
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    return await findEmailApplicationForSeason(ctx, args.email, targetSeason);
   },
 });
 
@@ -461,8 +536,11 @@ export const getByEmail = query({
  * List review queue applications (pending and reviewed early departure requests)
  */
 export const listReviewQueue = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
     const [needsReview, approved, denied] = await Promise.all([
       ctx.db
         .query("applications")
@@ -479,36 +557,49 @@ export const listReviewQueue = query({
     ]);
 
     return [...needsReview, ...approved, ...denied]
-      .filter((application) => application.earlyDepartureRequested)
+      .filter(
+        (application) =>
+          application.earlyDepartureRequested &&
+          matchesSeason(application.seasonId, targetSeason)
+      )
       .sort((a, b) => b.createdAt - a.createdAt);
   },
 });
 
 /**
- * List applications needing ops review
+ * List applications needing ops review for a season (defaults to active season)
  */
 export const listNeedingReview = query({
-  args: {},
-  handler: async (ctx) => {
-    return await ctx.db
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    const rows = await ctx.db
       .query("applications")
       .withIndex("by_status", (q) => q.eq("status", "needs_ops_review"))
       .order("desc")
       .collect();
+    return rows.filter((app) => matchesSeason(app.seasonId, targetSeason));
   },
 });
 
 /**
- * List all signups ordered by creation date (newest first)
+ * List all signups for a season ordered by creation date (newest first)
  */
 export const listSignups = query({
-  args: {},
-  handler: async (ctx) => {
-    const signups = await ctx.db
-      .query("applications")
-      .withIndex("by_createdAt")
-      .order("desc")
-      .collect();
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    const signups = (
+      await ctx.db
+        .query("applications")
+        .withIndex("by_createdAt")
+        .order("desc")
+        .collect()
+    ).filter((app) => matchesSeason(app.seasonId, targetSeason));
 
     return signups.map((signup) => ({
       _id: signup._id,
@@ -529,17 +620,20 @@ export const listSignups = query({
 const MAX_OPS_SIGNUPS_VIEW_LIMIT = 5000;
 
 /**
- * List ops signup projection rows using normalized view-state filtering/sorting.
+ * List ops signup projection rows using normalized view-state filtering/sorting,
+ * scoped to a season (defaults to active season).
  */
 export const listSignupsForOpsView = query({
   args: {
     opsPassword: v.string(),
     viewState: v.optional(v.any()),
     limit: v.optional(v.number()),
+    seasonId: v.optional(v.id("seasons")),
   },
   handler: async (ctx, args) => {
     requireOpsPassword(args.opsPassword);
 
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
     const normalizedViewState = normalizeSignupViewState(args.viewState ?? {});
     const requestedLimit = args.limit ?? normalizedViewState.limit;
     const limit = Math.max(
@@ -548,11 +642,16 @@ export const listSignupsForOpsView = query({
     );
     const queryLimit = limit + 1;
 
-    const projectionRowsWithExtra = await ctx.db
+    const allProjectionRows = await ctx.db
       .query("ops_signup_rows")
       .withIndex("by_createdAt")
       .order("desc")
-      .take(queryLimit);
+      .collect();
+
+    const seasonProjectionRows = allProjectionRows.filter((row) =>
+      matchesSeason(row.seasonId, targetSeason)
+    );
+    const projectionRowsWithExtra = seasonProjectionRows.slice(0, queryLimit);
     const truncated = projectionRowsWithExtra.length > limit;
     const projectionRows = truncated
       ? projectionRowsWithExtra.slice(0, limit)
@@ -591,33 +690,27 @@ export const list = query({
       )
     ),
     limit: v.optional(v.number()),
+    seasonId: v.optional(v.id("seasons")),
   },
   handler: async (ctx, args) => {
     const limit = args.limit ?? 50;
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
 
-    if (args.status) {
-      const applications = await ctx.db
-        .query("applications")
-        .withIndex("by_status", (q) => q.eq("status", args.status!))
-        .order("desc")
-        .take(limit);
-      const newbieInvites = await ctx.db.query("newbie_invites").collect();
-      const invitesByEmail = new Map(
-        newbieInvites.map((invite) => [invite.newbieEmail, invite])
-      );
+    const rawApplications = args.status
+      ? await ctx.db
+          .query("applications")
+          .withIndex("by_status", (q) => q.eq("status", args.status!))
+          .order("desc")
+          .collect()
+      : await ctx.db.query("applications").order("desc").collect();
 
-      return applications.map((application) => ({
-        ...application,
-        memberType: application.memberType ?? "alumni",
-        sponsorName:
-          (application.memberType ?? "alumni") === "newbie"
-            ? invitesByEmail.get(application.email)?.sponsorName
-            : undefined,
-      }));
-    }
+    const applications = rawApplications
+      .filter((app) => matchesSeason(app.seasonId, targetSeason))
+      .slice(0, limit);
 
-    const applications = await ctx.db.query("applications").order("desc").take(limit);
-    const newbieInvites = await ctx.db.query("newbie_invites").collect();
+    const newbieInvites = (await ctx.db.query("newbie_invites").collect()).filter(
+      (invite) => matchesSeason(invite.seasonId, targetSeason)
+    );
     const invitesByEmail = new Map(
       newbieInvites.map((invite) => [invite.newbieEmail, invite])
     );

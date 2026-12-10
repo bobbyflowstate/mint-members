@@ -2,7 +2,6 @@ import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { isValidE164Phone } from "../src/lib/applications/validation";
-import { CONFIG_DEFAULTS } from "./config";
 import {
   buildNewbieInviteEmailFailedPayload,
   buildNewbieInviteEmailSentPayload,
@@ -10,6 +9,13 @@ import {
   logEvent,
 } from "./lib/events";
 import { requireOpsPassword } from "./lib/auth";
+import {
+  findUserApplicationForSeason,
+  getActiveSeason,
+  getSeasonSettings,
+  matchesSeason,
+  resolveSeason,
+} from "./lib/seasons";
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -76,12 +82,10 @@ export const submitInvite = mutation({
       throw new Error("You must be signed in to sponsor a newbie");
     }
 
-    const invitesEnabledConfig = await ctx.db
-      .query("config")
-      .withIndex("by_key", (q) => q.eq("key", "newbieInvitesEnabled"))
-      .first();
-    const invitesEnabled = (invitesEnabledConfig?.value ?? "true") === "true";
-    if (!invitesEnabled) {
+    const activeSeason = await getActiveSeason(ctx);
+    const settings = await getSeasonSettings(ctx, activeSeason);
+
+    if (!settings.newbieInvitesEnabled) {
       throw new Error("Newbie invites are currently disabled.");
     }
 
@@ -90,12 +94,17 @@ export const submitInvite = mutation({
       throw new Error("Unable to determine sponsor email");
     }
 
-    const sponsorApplication = await ctx.db
-      .query("applications")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .first();
+    const sponsorApplication = await findUserApplicationForSeason(
+      ctx,
+      userId,
+      activeSeason
+    );
 
-    if (!sponsorApplication || sponsorApplication.status !== "confirmed") {
+    if (
+      !sponsorApplication ||
+      sponsorApplication.status !== "confirmed" ||
+      sponsorApplication.cancelled
+    ) {
       throw new Error("Only confirmed members can sponsor newbies");
     }
 
@@ -130,11 +139,7 @@ export const submitInvite = mutation({
     if (!estimatedDeparture) {
       throw new Error("Estimated departure date is required");
     }
-    const cutoffConfig = await ctx.db
-      .query("config")
-      .withIndex("by_key", (q) => q.eq("key", "departureCutoff"))
-      .first();
-    const departureCutoff = cutoffConfig?.value ?? CONFIG_DEFAULTS.departureCutoff;
+    const departureCutoff = settings.departureCutoff;
     const requiresEarlyDepartureReason =
       new Date(estimatedDeparture) < new Date(departureCutoff);
     if (requiresEarlyDepartureReason && !earlyDepartureReason) {
@@ -147,7 +152,9 @@ export const submitInvite = mutation({
       throw new Error("You must acknowledge sponsorship responsibilities");
     }
 
-    const existingInvites = await listInvitesByEmail(ctx, newbieEmail);
+    const existingInvites = (await listInvitesByEmail(ctx, newbieEmail)).filter(
+      (invite) => matchesSeason(invite.seasonId, activeSeason)
+    );
     const existingInvite = existingInvites.find(
       (invite) => getInviteReviewStatus(invite) !== "denied"
     );
@@ -161,8 +168,10 @@ export const submitInvite = mutation({
       `${sponsorApplication.firstName ?? ""} ${sponsorApplication.lastName ?? ""}`.trim() ||
       sponsorEmail;
     const now = Date.now();
+    const seasonId = sponsorApplication.seasonId ?? activeSeason?._id;
 
     const inviteId = await ctx.db.insert("newbie_invites", {
+      seasonId,
       sponsorUserId: userId,
       sponsorApplicationId: sponsorApplication._id,
       sponsorEmail,
@@ -184,6 +193,7 @@ export const submitInvite = mutation({
     });
 
     await logEvent(ctx, {
+      seasonId,
       applicationId: sponsorApplication._id,
       eventType: "newbie_invited",
       payload: buildNewbieInvitedPayload({
@@ -204,18 +214,23 @@ export const submitInvite = mutation({
 });
 
 export const listMine = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
       return [];
     }
 
-    const invites = await ctx.db
-      .query("newbie_invites")
-      .withIndex("by_sponsorUserId", (q) => q.eq("sponsorUserId", userId))
-      .order("desc")
-      .collect();
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    const invites = (
+      await ctx.db
+        .query("newbie_invites")
+        .withIndex("by_sponsorUserId", (q) => q.eq("sponsorUserId", userId))
+        .order("desc")
+        .collect()
+    ).filter((invite) => matchesSeason(invite.seasonId, targetSeason));
 
     return Promise.all(
       invites.map(async (invite) => {
@@ -237,6 +252,7 @@ export const listMine = query({
 export const listForOps = query({
   args: {
     opsPassword: v.optional(v.string()),
+    seasonId: v.optional(v.id("seasons")),
   },
   handler: async (ctx, args) => {
     if (!args.opsPassword) {
@@ -245,11 +261,14 @@ export const listForOps = query({
 
     requireOpsPassword(args.opsPassword);
 
-    const invites = await ctx.db
-      .query("newbie_invites")
-      .withIndex("by_createdAt")
-      .order("desc")
-      .collect();
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    const invites = (
+      await ctx.db
+        .query("newbie_invites")
+        .withIndex("by_createdAt")
+        .order("desc")
+        .collect()
+    ).filter((invite) => matchesSeason(invite.seasonId, targetSeason));
 
     return Promise.all(
       invites.map(async (invite) => {
@@ -286,17 +305,22 @@ export const setInviteDecision = mutation({
       throw new Error("Cannot deny an invite after the newbie has applied.");
     }
 
+    const inviteSeason = await resolveSeason(ctx, invite.seasonId);
     const now = Date.now();
 
     if (args.accepted) {
-      const existingAllowlistEntry = await ctx.db
+      const existingEntries = await ctx.db
         .query("email_allowlist")
         .withIndex("by_email", (q) => q.eq("email", invite.newbieEmail))
-        .first();
+        .collect();
+      const existingAllowlistEntry = existingEntries.find((entry) =>
+        matchesSeason(entry.seasonId, inviteSeason)
+      );
 
       let allowlistEmailId = invite.allowlistEmailId;
       if (!existingAllowlistEntry) {
         allowlistEmailId = await ctx.db.insert("email_allowlist", {
+          seasonId: invite.seasonId ?? inviteSeason?._id,
           email: invite.newbieEmail,
           addedBy: invite.sponsorEmail,
           addedAt: now,
@@ -370,6 +394,7 @@ export const markInviteEmailOutcome = mutation({
       });
 
       await logEvent(ctx, {
+        seasonId: invite.seasonId,
         applicationId: invite.sponsorApplicationId,
         eventType: "newbie_invite_email_sent",
         payload: buildNewbieInviteEmailSentPayload({
@@ -388,6 +413,7 @@ export const markInviteEmailOutcome = mutation({
     });
 
     await logEvent(ctx, {
+      seasonId: invite.seasonId,
       applicationId: invite.sponsorApplicationId,
       eventType: "newbie_invite_email_failed",
       payload: buildNewbieInviteEmailFailedPayload({

@@ -47,13 +47,27 @@ type Tables = {
 function makeCtx(tables: Tables, viewerUserId: string) {
   return {
     db: {
-      query: (table: keyof Tables) => ({
-        collect: async () => tables[table] ?? [],
-        withIndex: () => ({
-          first: async () =>
-            (tables[table] ?? []).find((row) => row.userId === viewerUserId) ?? null,
-        }),
-      }),
+      query: (table: string) => {
+        if (table === "seasons") {
+          return {
+            collect: async () => [],
+            withIndex: () => ({
+              first: async () => null,
+              collect: async () => [],
+            }),
+          };
+        }
+        const rows = tables[table as keyof Tables] ?? [];
+        return {
+          collect: async () => rows,
+          withIndex: () => ({
+            first: async () =>
+              rows.find((row) => row.userId === viewerUserId) ?? null,
+            collect: async () =>
+              rows.filter((row) => row.userId === viewerUserId),
+          }),
+        };
+      },
     },
     storage: {
       getUrl: async (storageId: string) => `https://files.example/${storageId}`,

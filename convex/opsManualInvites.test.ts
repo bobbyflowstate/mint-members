@@ -57,13 +57,16 @@ const BASE_INVITE = {
 function makeQuery(tableMap: Record<string, unknown>) {
   return vi.fn((table: string) => {
     const val = tableMap[table] ?? null;
+    const arr = val == null ? [] : Array.isArray(val) ? val : [val];
     return {
+      collect: vi.fn().mockResolvedValue(arr),
       withIndex: (_name: string, _cb?: unknown) => ({
-        first: vi.fn().mockResolvedValue(Array.isArray(val) ? val[0] ?? null : val),
-        order: () => ({ collect: vi.fn().mockResolvedValue(Array.isArray(val) ? val : []) }),
+        first: vi.fn().mockResolvedValue(arr[0] ?? null),
+        collect: vi.fn().mockResolvedValue(arr),
+        order: () => ({ collect: vi.fn().mockResolvedValue(arr) }),
       }),
       order: (_dir?: string) => ({
-        collect: vi.fn().mockResolvedValue(Array.isArray(val) ? val : []),
+        collect: vi.fn().mockResolvedValue(arr),
       }),
     };
   });
@@ -239,14 +242,35 @@ describe("opsManualInvites.claim", () => {
       db: {
         get: vi.fn().mockResolvedValue({ email: "sam@example.com" }),
         query: vi.fn((table: string) => {
-          if (table === "ops_manual_invites") {
+          if (table === "seasons") {
             return {
-              withIndex: () => ({ first: vi.fn().mockResolvedValue(invite) }),
+              withIndex: () => ({ first: vi.fn().mockResolvedValue(null) }),
+            };
+          }
+          if (table === "ops_manual_invites") {
+            const arr = invite ? [invite] : [];
+            return {
+              withIndex: () => ({
+                first: vi.fn().mockResolvedValue(invite),
+                collect: vi.fn().mockResolvedValue(arr),
+              }),
             };
           }
           if (table === "applications") {
+            const arr = existingApp ? [existingApp] : [];
             return {
-              withIndex: () => ({ first: vi.fn().mockResolvedValue(existingApp) }),
+              withIndex: () => ({
+                first: vi.fn().mockResolvedValue(existingApp),
+                collect: vi.fn().mockResolvedValue(arr),
+              }),
+            };
+          }
+          if (table === "attendee_profiles") {
+            return {
+              withIndex: () => ({
+                first: vi.fn().mockResolvedValue(null),
+                collect: vi.fn().mockResolvedValue([]),
+              }),
             };
           }
           throw new Error(`Unexpected table: ${table}`);
@@ -527,11 +551,7 @@ describe("opsManualInvites.listUnclaimedForOps", () => {
     ];
     const ctx = {
       db: {
-        query: vi.fn(() => ({
-          withIndex: () => ({
-            order: () => ({ collect: vi.fn().mockResolvedValue(invites) }),
-          }),
-        })),
+        query: makeQuery({ ops_manual_invites: invites }),
       },
     };
 
@@ -572,11 +592,9 @@ describe("opsManualInvites.getMyPendingInvite", () => {
     const ctx = {
       db: {
         get: vi.fn().mockResolvedValue({ email: "sam@example.com" }),
-        query: vi.fn(() => ({
-          withIndex: () => ({
-            first: vi.fn().mockResolvedValue({ ...BASE_INVITE, claimedAt: 9999 }),
-          }),
-        })),
+        query: makeQuery({
+          ops_manual_invites: { ...BASE_INVITE, claimedAt: 9999 },
+        }),
       },
     };
 
@@ -590,11 +608,9 @@ describe("opsManualInvites.getMyPendingInvite", () => {
     const ctx = {
       db: {
         get: vi.fn().mockResolvedValue({ email: "sam@example.com" }),
-        query: vi.fn(() => ({
-          withIndex: () => ({
-            first: vi.fn().mockResolvedValue({ ...BASE_INVITE, cancelled: true }),
-          }),
-        })),
+        query: makeQuery({
+          ops_manual_invites: { ...BASE_INVITE, cancelled: true },
+        }),
       },
     };
 
@@ -608,9 +624,7 @@ describe("opsManualInvites.getMyPendingInvite", () => {
     const ctx = {
       db: {
         get: vi.fn().mockResolvedValue({ email: "sam@example.com" }),
-        query: vi.fn(() => ({
-          withIndex: () => ({ first: vi.fn().mockResolvedValue(BASE_INVITE) }),
-        })),
+        query: makeQuery({ ops_manual_invites: BASE_INVITE }),
       },
     };
 

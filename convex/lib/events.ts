@@ -37,6 +37,7 @@ export type EventType = (typeof EVENT_TYPES)[number];
  * Event log details for the logEvent helper
  */
 export interface EventLogDetails {
+  seasonId?: Id<"seasons">;
   applicationId?: Id<"applications">;
   stripeSessionId?: string;
   eventType: EventType;
@@ -55,6 +56,7 @@ export async function logEvent(
   const payloadString = JSON.stringify(details.payload);
 
   return await ctx.db.insert("event_logs", {
+    seasonId: details.seasonId,
     applicationId: details.applicationId,
     stripeSessionId: details.stripeSessionId,
     eventType: details.eventType,

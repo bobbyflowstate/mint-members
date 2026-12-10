@@ -154,18 +154,26 @@ describe("confirmedMembers member-facing cancellation guards", () => {
   it("returns null for a cancelled confirmed application", async () => {
     vi.mocked(getAuthUserId).mockResolvedValue(USER_ID);
     const handler = getQueryHandler(getMine);
+    const app = {
+      _id: APPLICATION_ID,
+      userId: USER_ID,
+      status: "confirmed",
+      cancelled: true,
+    };
     const ctx = {
       db: {
+        get: vi.fn().mockResolvedValue(null),
         query: vi.fn((table: string) => {
+          if (table === "seasons") {
+            return {
+              withIndex: () => ({ first: vi.fn().mockResolvedValue(null) }),
+            };
+          }
           if (table === "applications") {
             return {
               withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: APPLICATION_ID,
-                  userId: USER_ID,
-                  status: "confirmed",
-                  cancelled: true,
-                }),
+                first: vi.fn().mockResolvedValue(app),
+                collect: vi.fn().mockResolvedValue([app]),
               }),
             };
           }
@@ -182,18 +190,26 @@ describe("confirmedMembers member-facing cancellation guards", () => {
   it("prevents cancelled confirmed members from updating details", async () => {
     vi.mocked(getAuthUserId).mockResolvedValue(USER_ID);
     const handler = getQueryHandler(upsertMine);
+    const app = {
+      _id: APPLICATION_ID,
+      userId: USER_ID,
+      status: "confirmed",
+      cancelled: true,
+    };
     const ctx = {
       db: {
+        get: vi.fn().mockResolvedValue(null),
         query: vi.fn((table: string) => {
+          if (table === "seasons") {
+            return {
+              withIndex: () => ({ first: vi.fn().mockResolvedValue(null) }),
+            };
+          }
           if (table === "applications") {
             return {
               withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: APPLICATION_ID,
-                  userId: USER_ID,
-                  status: "confirmed",
-                  cancelled: true,
-                }),
+                first: vi.fn().mockResolvedValue(app),
+                collect: vi.fn().mockResolvedValue([app]),
               }),
             };
           }

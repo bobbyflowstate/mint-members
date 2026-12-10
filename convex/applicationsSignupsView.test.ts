@@ -96,12 +96,22 @@ describe("applications.listSignupsForOpsView filtering/sorting", () => {
 
     const ctx = {
       db: {
-        query: vi.fn().mockReturnValue({
-          withIndex: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              take: vi.fn().mockResolvedValue(rows),
+        query: vi.fn((table: string) => {
+          if (table === "seasons") {
+            return {
+              withIndex: vi.fn().mockReturnValue({
+                first: vi.fn().mockResolvedValue(null),
+              }),
+            };
+          }
+          return {
+            withIndex: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                collect: vi.fn().mockResolvedValue(rows),
+                take: vi.fn().mockResolvedValue(rows),
+              }),
             }),
-          }),
+          };
         }),
       },
     };
@@ -158,15 +168,23 @@ describe("applications.listSignupsForOpsView filtering/sorting", () => {
       },
     ];
 
-    const takeSpy = vi.fn().mockResolvedValue(rows);
     const ctx = {
       db: {
-        query: vi.fn().mockReturnValue({
-          withIndex: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              take: takeSpy,
+        query: vi.fn((table: string) => {
+          if (table === "seasons") {
+            return {
+              withIndex: vi.fn().mockReturnValue({
+                first: vi.fn().mockResolvedValue(null),
+              }),
+            };
+          }
+          return {
+            withIndex: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                collect: vi.fn().mockResolvedValue(rows),
+              }),
             }),
-          }),
+          };
         }),
       },
     };
@@ -180,7 +198,6 @@ describe("applications.listSignupsForOpsView filtering/sorting", () => {
       limit: 2,
     })) as SignupsViewQueryResult;
 
-    expect(takeSpy).toHaveBeenCalledWith(3);
     expect(result.rows).toHaveLength(2);
     expect(result.totalBeforeFilter).toBe(2);
     expect(result.truncated).toBe(true);
@@ -193,10 +210,19 @@ describe("applications.getCapacityStatus", () => {
     const ctx = {
       db: {
         query: vi.fn((table: string) => {
-          if (table === "config") {
+          if (table === "seasons") {
             return {
               withIndex: vi.fn().mockReturnValue({
-                first: vi.fn().mockResolvedValue({ value: "2" }),
+                first: vi.fn().mockResolvedValue(null),
+              }),
+            };
+          }
+
+          if (table === "config") {
+            return {
+              collect: vi.fn().mockResolvedValue([{ key: "maxMembers", value: "2" }]),
+              withIndex: vi.fn().mockReturnValue({
+                first: vi.fn().mockResolvedValue(null),
               }),
             };
           }

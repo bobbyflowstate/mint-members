@@ -99,14 +99,29 @@ describe("training progress", () => {
   });
 
   it("requires an active application before training writes", async () => {
-    const first = vi.fn().mockResolvedValue(null);
-    const withIndex = vi.fn().mockReturnValue({ first });
-    const ctx = { db: { query: vi.fn().mockReturnValue({ withIndex }) } };
+    let apps: unknown[] = [];
+    const ctx = {
+      db: {
+        query: vi.fn((table: string) => {
+          if (table === "seasons") {
+            return {
+              withIndex: () => ({ first: vi.fn().mockResolvedValue(null) }),
+            };
+          }
+          return {
+            withIndex: () => ({
+              first: vi.fn().mockResolvedValue(apps[0] ?? null),
+              collect: vi.fn().mockResolvedValue(apps),
+            }),
+          };
+        }),
+      },
+    };
 
     await expect(requireActiveTrainingMember(ctx as never, "user_1" as never))
       .rejects.toThrow("active application");
 
-    first.mockResolvedValue({ status: "confirmed", cancelled: false });
+    apps = [{ status: "confirmed", cancelled: false }];
     await expect(requireActiveTrainingMember(ctx as never, "user_1" as never))
       .resolves.toMatchObject({ status: "confirmed" });
   });

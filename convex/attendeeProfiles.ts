@@ -1,7 +1,6 @@
 import { mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
-import { CONFIG_DEFAULTS } from "./config";
 import { isEarlyDeparture } from "../src/lib/attendeeProfile/earlyDeparture";
 import { ArrivalDepartureTime, DIETARY_PREFERENCES } from "../src/lib/applications/types";
 import { isValidE164Phone } from "../src/lib/applications/validation";
@@ -23,6 +22,14 @@ import {
   logEvent,
 } from "./lib/events";
 import { upsertOpsSignupRow } from "./opsSignupRows";
+import {
+  findPriorApplications,
+  getActiveSeason,
+  getSeasonSettings,
+  LEGACY_DEFAULT_YEAR,
+  matchesSeason,
+  resolveSeason,
+} from "./lib/seasons";
 
 const arrivalDepartureTime = v.union(
   v.literal("12:01 am to 11.00 am"),
@@ -32,18 +39,143 @@ const arrivalDepartureTime = v.union(
 
 const VEHICLE_TRAVEL_MODES = ["driving_own_vehicle", "riding_with_attendee"];
 
-async function getDepartureCutoff(ctx: QueryCtx | MutationCtx): Promise<string> {
-  const cutoffConfig = await ctx.db
-    .query("config")
-    .withIndex("by_key", (q) => q.eq("key", "departureCutoff"))
-    .first();
-  return cutoffConfig?.value ?? CONFIG_DEFAULTS.departureCutoff;
+async function getDepartureCutoff(
+  ctx: QueryCtx | MutationCtx,
+  seasonId?: Id<"seasons">
+): Promise<string> {
+  const season = await resolveSeason(ctx, seasonId);
+  const settings = await getSeasonSettings(ctx, season);
+  return settings.departureCutoff;
+}
+
+interface PriorProfileSeed {
+  sourceYear: string;
+  playaName?: string;
+  profilePhotoStorageId?: Id<"_storage">;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  emergencyContactEmail?: string;
+  numBurnsAttended?: number;
+  numBurnsAutoIncremented: boolean;
 }
 
 /**
- * Get or create the attendee profile for an application, seeding the
- * overlapping fields from the legacy confirmed_members record on first
- * create so previously saved answers don't disappear.
+ * Look up durable profile fields from a returning member's most recent
+ * strictly earlier-season profile. Walks backwards through prior applications
+ * so a cancelled/profile-less season in between doesn't drop earlier durable
+ * data. Increments numBurnsAttended by the number of confirmed non-cancelled
+ * seasons from that profile's season onward.
+ */
+async function getPriorProfileSeed(
+  ctx: QueryCtx | MutationCtx,
+  application: Doc<"applications">
+): Promise<PriorProfileSeed | null> {
+  const currentSeason = await resolveSeason(ctx, application.seasonId);
+  const priors = await findPriorApplications(
+    ctx,
+    application.userId,
+    application.email,
+    currentSeason
+  );
+  if (priors.length === 0) {
+    return null;
+  }
+
+  let matchedPrior: (typeof priors)[number] | null = null;
+  let priorProfile: Doc<"attendee_profiles"> | null = null;
+
+  for (const candidate of priors) {
+    const profile = await ctx.db
+      .query("attendee_profiles")
+      .withIndex("by_applicationId", (q) =>
+        q.eq("applicationId", candidate.application._id)
+      )
+      .first();
+    if (profile) {
+      matchedPrior = candidate;
+      priorProfile = profile;
+      break;
+    }
+  }
+
+  if (!matchedPrior || !priorProfile) {
+    return null;
+  }
+
+  const confirmedYearsSince = new Set<number>();
+  for (const candidate of priors) {
+    if (
+      candidate.yearNum >= matchedPrior.yearNum &&
+      candidate.application.status === "confirmed" &&
+      !candidate.application.cancelled
+    ) {
+      confirmedYearsSince.add(candidate.yearNum);
+    }
+  }
+
+  const increment = confirmedYearsSince.size;
+  const hasPriorBurns = typeof priorProfile.numBurnsAttended === "number";
+  const numBurnsAttended = hasPriorBurns
+    ? priorProfile.numBurnsAttended! + increment
+    : undefined;
+
+  return {
+    sourceYear: matchedPrior.season?.year ?? LEGACY_DEFAULT_YEAR,
+    playaName: priorProfile.playaName,
+    profilePhotoStorageId: priorProfile.profilePhotoStorageId,
+    emergencyContactName: priorProfile.emergencyContactName,
+    emergencyContactPhone: priorProfile.emergencyContactPhone,
+    emergencyContactEmail: priorProfile.emergencyContactEmail,
+    numBurnsAttended,
+    numBurnsAutoIncremented: hasPriorBurns && increment > 0,
+  };
+}
+
+/**
+ * Materialize an attendee_profiles row for a returning member right when their
+ * new-season application is created, so /dashboard, /ops/profiles, and /profile
+ * immediately reflect their carried-over photo, playa name, emergency contact,
+ * and auto-incremented burn count. No-op for first-time members.
+ */
+export async function seedReturningMemberProfileIfNeeded(
+  ctx: MutationCtx,
+  application: Doc<"applications">
+): Promise<void> {
+  const existing = await ctx.db
+    .query("attendee_profiles")
+    .withIndex("by_applicationId", (q) => q.eq("applicationId", application._id))
+    .first();
+  if (existing) {
+    return;
+  }
+
+  const priorSeed = await getPriorProfileSeed(ctx, application);
+  if (!priorSeed) {
+    return;
+  }
+
+  const now = Date.now();
+  await ctx.db.insert("attendee_profiles", {
+    seasonId: application.seasonId,
+    userId: application.userId,
+    applicationId: application._id,
+    playaName: priorSeed.playaName,
+    profilePhotoStorageId: priorSeed.profilePhotoStorageId,
+    emergencyContactName: priorSeed.emergencyContactName,
+    emergencyContactPhone: priorSeed.emergencyContactPhone,
+    emergencyContactEmail: priorSeed.emergencyContactEmail,
+    numBurnsAttended: priorSeed.numBurnsAttended,
+    seededFromYear: priorSeed.sourceYear,
+    numBurnsAutoIncremented: priorSeed.numBurnsAutoIncremented || undefined,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
+/**
+ * Get or create the attendee profile for a specific application, seeding
+ * overlapping fields from the legacy confirmed_members record for the same
+ * application and durable fields from the member's most recent prior season.
  */
 async function getOrCreateProfile(
   ctx: MutationCtx,
@@ -51,7 +183,7 @@ async function getOrCreateProfile(
 ): Promise<Doc<"attendee_profiles">> {
   const existing = await ctx.db
     .query("attendee_profiles")
-    .withIndex("by_userId", (q) => q.eq("userId", application.userId))
+    .withIndex("by_applicationId", (q) => q.eq("applicationId", application._id))
     .first();
   if (existing) {
     return existing;
@@ -59,11 +191,14 @@ async function getOrCreateProfile(
 
   const legacy = await ctx.db
     .query("confirmed_members")
-    .withIndex("by_userId", (q) => q.eq("userId", application.userId))
+    .withIndex("by_applicationId", (q) => q.eq("applicationId", application._id))
     .first();
+
+  const priorSeed = await getPriorProfileSeed(ctx, application);
 
   const now = Date.now();
   const profileId = await ctx.db.insert("attendee_profiles", {
+    seasonId: application.seasonId,
     userId: application.userId,
     applicationId: application._id,
     // Legacy checkboxes: false is indistinguishable from unanswered, so
@@ -71,6 +206,15 @@ async function getOrCreateProfile(
     hasTicket: legacy?.hasBurningManTicket === true ? true : undefined,
     vehiclePassStatus: legacy?.hasVehiclePass === true ? "have" : undefined,
     requests: legacy?.requests ?? legacy?.notes,
+    // Durable fields carried over from prior season
+    playaName: priorSeed?.playaName,
+    profilePhotoStorageId: priorSeed?.profilePhotoStorageId,
+    emergencyContactName: priorSeed?.emergencyContactName,
+    emergencyContactPhone: priorSeed?.emergencyContactPhone,
+    emergencyContactEmail: priorSeed?.emergencyContactEmail,
+    numBurnsAttended: priorSeed?.numBurnsAttended,
+    seededFromYear: priorSeed?.sourceYear,
+    numBurnsAutoIncremented: priorSeed?.numBurnsAutoIncremented || undefined,
     createdAt: now,
     updatedAt: now,
   });
@@ -101,6 +245,7 @@ async function finalizeSectionSave(
   actor: string
 ) {
   await logEvent(ctx, {
+    seasonId: application.seasonId,
     applicationId: application._id,
     eventType: "attendee_profile_updated",
     payload: buildAttendeeProfileUpdatedPayload({
@@ -141,7 +286,7 @@ async function saveStatusForApplication(
     throw new Error("Departure cannot be before arrival");
   }
 
-  const cutoff = await getDepartureCutoff(ctx);
+  const cutoff = await getDepartureCutoff(ctx, application.seasonId);
   const early = isEarlyDeparture(
     args.departure,
     args.departureTime,
@@ -207,6 +352,7 @@ async function saveStatusForApplication(
 
   if (early) {
     await logEvent(ctx, {
+      seasonId: application.seasonId,
       applicationId: application._id,
       eventType: "invalid_departure",
       payload: buildInvalidDeparturePayload({
@@ -271,6 +417,7 @@ async function saveBurnsEmergencyForApplication(
     emergencyContactName: name,
     emergencyContactPhone: args.emergencyContactPhone,
     emergencyContactEmail: email || undefined,
+    numBurnsAutoIncremented: undefined,
     updatedAt: Date.now(),
   });
 
@@ -432,41 +579,74 @@ async function saveCampForApplication(
 
 /**
  * The signed-in member's profile plus the application fields the profile
- * page edits in place (travel dates, meals). Null when there is no active
- * application. Before the first save, overlapping answers fall back to the
- * legacy confirmed_members record.
+ * page edits in place (travel dates, meals) for the target season (defaults
+ * to active season). Null when there is no active application for that season.
+ * Before the first save of a new season, durable fields preview values carried
+ * over from the member's most recent prior season (including numBurns + 1).
  */
 export const getMine = query({
-  args: {},
-  handler: async (ctx) => {
-    const application = await getActiveApplication(ctx);
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
+    const application = await getActiveApplication(ctx, args.seasonId);
     if (!application) {
       return null;
     }
 
+    const activeSeason = await getActiveSeason(ctx);
+    const targetSeason = await resolveSeason(ctx, args.seasonId ?? application.seasonId);
+    const isReadOnly = Boolean(
+      activeSeason && targetSeason && targetSeason._id !== activeSeason._id
+    );
+
     const profile = await ctx.db
       .query("attendee_profiles")
-      .withIndex("by_userId", (q) => q.eq("userId", application.userId))
+      .withIndex("by_applicationId", (q) => q.eq("applicationId", application._id))
       .first();
 
     const legacy = profile
       ? null
       : await ctx.db
           .query("confirmed_members")
-          .withIndex("by_userId", (q) => q.eq("userId", application.userId))
+          .withIndex("by_applicationId", (q) => q.eq("applicationId", application._id))
           .first();
 
+    const priorSeed =
+      !profile && !isReadOnly
+        ? await getPriorProfileSeed(ctx, application)
+        : null;
+
+    const photoStorageId =
+      profile?.profilePhotoStorageId ?? priorSeed?.profilePhotoStorageId;
+
     return {
+      isReadOnly,
+      seasonYear: targetSeason?.year ?? LEGACY_DEFAULT_YEAR,
+      seededFromYear: !isReadOnly
+        ? (profile?.seededFromYear ?? priorSeed?.sourceYear)
+        : undefined,
+      numBurnsAutoIncremented: !isReadOnly
+        ? Boolean(profile?.numBurnsAutoIncremented ?? priorSeed?.numBurnsAutoIncremented)
+        : false,
       profile: {
         hasTicket: profile
           ? profile.hasTicket
           : legacy?.hasBurningManTicket === true
             ? true
             : undefined,
-        numBurnsAttended: profile?.numBurnsAttended,
-        emergencyContactName: profile?.emergencyContactName,
-        emergencyContactPhone: profile?.emergencyContactPhone,
-        emergencyContactEmail: profile?.emergencyContactEmail,
+        numBurnsAttended: profile
+          ? profile.numBurnsAttended
+          : priorSeed?.numBurnsAttended,
+        emergencyContactName: profile
+          ? profile.emergencyContactName
+          : priorSeed?.emergencyContactName,
+        emergencyContactPhone: profile
+          ? profile.emergencyContactPhone
+          : priorSeed?.emergencyContactPhone,
+        emergencyContactEmail: profile
+          ? profile.emergencyContactEmail
+          : priorSeed?.emergencyContactEmail,
         arrivalMode: profile?.arrivalMode,
         departureMode: profile?.departureMode,
         vehicleId: profile?.vehicleId,
@@ -479,10 +659,10 @@ export const getMine = query({
         sleepingType: profile?.sleepingType,
         sleepingVehicleId: profile?.sleepingVehicleId,
         sleepingGroupId: profile?.sleepingGroupId,
-        playaName: profile?.playaName,
-        profilePhotoStorageId: profile?.profilePhotoStorageId,
-        profilePhotoUrl: profile?.profilePhotoStorageId
-          ? await ctx.storage.getUrl(profile.profilePhotoStorageId)
+        playaName: profile ? profile.playaName : priorSeed?.playaName,
+        profilePhotoStorageId: photoStorageId,
+        profilePhotoUrl: photoStorageId
+          ? await ctx.storage.getUrl(photoStorageId)
           : null,
         requests: profile ? profile.requests : (legacy?.requests ?? legacy?.notes),
       },
@@ -709,8 +889,6 @@ export const opsSaveCamp = mutation({
 /**
  * The ops-facing spread for one member: profile fields with the legacy
  * fallbacks applied, resolved vehicle/sleeping names, and completeness.
- * Pure so both the bulk table query and the single-member profile view
- * build identical rows from docs they each resolve their own way.
  */
 function buildOpsProfileRow({
   application,
@@ -729,7 +907,6 @@ function buildOpsProfileRow({
   sleepingGroup: Doc<"sleeping_groups"> | undefined;
   departureCutoff: string;
 }) {
-  // Same legacy fallback as getMine: only affirmative old answers count.
   const hasTicket = profile
     ? profile.hasTicket
     : legacy?.hasBurningManTicket === true
@@ -805,13 +982,14 @@ function buildOpsProfileRow({
 }
 
 /**
- * One row per active member with the full profile spread, resolved
- * vehicle/sleeping names, and computed completeness — for the ops table
- * and CSV export.
+ * One row per active member for the target season (defaults to active season)
+ * with the full profile spread, resolved vehicle/sleeping names, and computed
+ * completeness — for the ops table and CSV export.
  */
 export const listForOps = query({
   args: {
     opsPassword: v.optional(v.string()),
+    seasonId: v.optional(v.id("seasons")),
   },
   handler: async (ctx, args) => {
     if (!args.opsPassword) {
@@ -819,24 +997,29 @@ export const listForOps = query({
     }
     requireOpsPassword(args.opsPassword);
 
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
     const applications = (await ctx.db.query("applications").collect()).filter(
-      countsForLogistics
+      (app) => countsForLogistics(app) && matchesSeason(app.seasonId, targetSeason)
     );
     const profiles = await ctx.db.query("attendee_profiles").collect();
-    const profilesByUserId = new Map(profiles.map((p) => [p.userId, p]));
+    const profilesByApplicationId = new Map(
+      profiles.map((p) => [p.applicationId, p])
+    );
     const legacyRecords = await ctx.db.query("confirmed_members").collect();
-    const legacyByUserId = new Map(legacyRecords.map((l) => [l.userId, l]));
+    const legacyByApplicationId = new Map(
+      legacyRecords.map((l) => [l.applicationId, l])
+    );
     const vehicles = await ctx.db.query("vehicles").collect();
     const vehiclesById = new Map(vehicles.map((v) => [v._id, v]));
     const groups = await ctx.db.query("sleeping_groups").collect();
     const groupsById = new Map(groups.map((g) => [g._id, g]));
 
-    const departureCutoff = await getDepartureCutoff(ctx);
+    const departureCutoff = await getDepartureCutoff(ctx, targetSeason?._id);
 
     return applications
       .map((application) => {
-        const profile = profilesByUserId.get(application.userId);
-        const legacy = profile ? undefined : legacyByUserId.get(application.userId);
+        const profile = profilesByApplicationId.get(application._id);
+        const legacy = profile ? undefined : legacyByApplicationId.get(application._id);
 
         return buildOpsProfileRow({
           application,
@@ -860,10 +1043,6 @@ export const listForOps = query({
  * The same spread as listForOps for a single member, plus the headshot URL
  * and application timestamps — what the ops Members view pops open when a
  * name is clicked.
- *
- * Unlike listForOps this does *not* filter on countsForLogistics: ops needs
- * to read the profile of a cancelled or rejected member too, since those
- * rows are still listed under their own tabs.
  */
 export const getForOps = query({
   args: {
@@ -880,13 +1059,13 @@ export const getForOps = query({
 
     const profile = await ctx.db
       .query("attendee_profiles")
-      .withIndex("by_userId", (q) => q.eq("userId", application.userId))
+      .withIndex("by_applicationId", (q) => q.eq("applicationId", application._id))
       .first();
     const legacy = profile
       ? null
       : await ctx.db
           .query("confirmed_members")
-          .withIndex("by_userId", (q) => q.eq("userId", application.userId))
+          .withIndex("by_applicationId", (q) => q.eq("applicationId", application._id))
           .first();
 
     const vehicle = profile?.vehicleId ? await ctx.db.get(profile.vehicleId) : null;
@@ -904,7 +1083,7 @@ export const getForOps = query({
       vehicle: vehicle ?? undefined,
       sleepingVehicle: sleepingVehicle ?? undefined,
       sleepingGroup: sleepingGroup ?? undefined,
-      departureCutoff: await getDepartureCutoff(ctx),
+      departureCutoff: await getDepartureCutoff(ctx, application.seasonId),
     });
 
     return {
@@ -923,12 +1102,14 @@ export const getForOps = query({
 export const listEditOptionsForOps = query({
   args: {
     opsPassword: v.string(),
+    seasonId: v.optional(v.id("seasons")),
   },
   handler: async (ctx, args) => {
     requireOpsPassword(args.opsPassword);
 
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
     const applications = (await ctx.db.query("applications").collect()).filter(
-      countsForLogistics
+      (app) => countsForLogistics(app) && matchesSeason(app.seasonId, targetSeason)
     );
     const activeApplicationIds = new Set(applications.map((application) => application._id));
     const profiles = (await ctx.db.query("attendee_profiles").collect()).filter(
@@ -975,10 +1156,7 @@ export const listEditOptionsForOps = query({
 });
 
 /**
- * Profile photos live in Convex file storage. The browser uploads directly
- * to a short-lived URL from generatePhotoUploadUrl, then hands the resulting
- * storageId to savePhoto. Both are gated to members with an active
- * application, same as every other profile mutation.
+ * Profile photos live in Convex file storage.
  */
 export const generatePhotoUploadUrl = mutation({
   args: {},
@@ -1009,12 +1187,46 @@ export const savePhoto = mutation({
     }
 
     const profile = await getOrCreateProfile(ctx, application);
-    // Replacing a photo orphans the old file — delete it.
+    // Only delete the old storage blob if no other season's profile (including
+    // email-fallback cross-userId profiles) still references it.
     if (
       profile.profilePhotoStorageId &&
       profile.profilePhotoStorageId !== args.storageId
     ) {
-      await ctx.storage.delete(profile.profilePhotoStorageId);
+      const oldStorageId = profile.profilePhotoStorageId;
+      const userProfiles = await ctx.db
+        .query("attendee_profiles")
+        .withIndex("by_userId", (q) => q.eq("userId", application.userId))
+        .collect();
+      let stillReferencedElsewhere = userProfiles.some(
+        (other) =>
+          other._id !== profile._id &&
+          other.profilePhotoStorageId === oldStorageId
+      );
+      if (!stillReferencedElsewhere) {
+        const emailApps = await ctx.db
+          .query("applications")
+          .withIndex("by_email", (q) =>
+            q.eq("email", application.email.trim().toLowerCase())
+          )
+          .collect();
+        for (const otherApp of emailApps) {
+          if (otherApp._id === application._id) continue;
+          const otherProfile = await ctx.db
+            .query("attendee_profiles")
+            .withIndex("by_applicationId", (q) =>
+              q.eq("applicationId", otherApp._id)
+            )
+            .first();
+          if (otherProfile && otherProfile.profilePhotoStorageId === oldStorageId) {
+            stillReferencedElsewhere = true;
+            break;
+          }
+        }
+      }
+      if (!stillReferencedElsewhere) {
+        await ctx.storage.delete(oldStorageId);
+      }
     }
     await ctx.db.patch(profile._id, {
       profilePhotoStorageId: args.storageId,
@@ -1028,29 +1240,26 @@ export const savePhoto = mutation({
 });
 
 /**
- * Member-facing roster: who's coming, when they arrive/depart, and how
- * they're traveling. Includes every active application (cancelled and
- * rejected members never appear); non-confirmed members are flagged with
- * a coarse "pending" so the exact payment status stays ops-only. Gated to
- * members with an active application, same as the vehicle/sleeping
- * pickers. Deliberately excludes contact info, emergency contacts,
- * allergy notes, early-departure reasons, and requests — those stay
- * ops-only (see listForOps). Dietary preferences are only exposed as
- * camp-wide counts, never per person.
+ * Member-facing roster for the target season (defaults to active season).
  */
 export const listRoster = query({
-  args: {},
-  handler: async (ctx) => {
-    const viewer = await getActiveApplication(ctx);
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
+    const viewer = await getActiveApplication(ctx, args.seasonId);
     if (!viewer) {
       return null;
     }
 
+    const targetSeason = await resolveSeason(ctx, args.seasonId ?? viewer.seasonId);
     const active = (await ctx.db.query("applications").collect()).filter(
-      countsForLogistics
+      (app) => countsForLogistics(app) && matchesSeason(app.seasonId, targetSeason)
     );
     const profiles = await ctx.db.query("attendee_profiles").collect();
-    const profilesByUserId = new Map(profiles.map((p) => [p.userId, p]));
+    const profilesByApplicationId = new Map(
+      profiles.map((p) => [p.applicationId, p])
+    );
     const vehicles = await ctx.db.query("vehicles").collect();
     const vehiclesById = new Map(vehicles.map((v) => [v._id, v]));
     const groups = await ctx.db.query("sleeping_groups").collect();
@@ -1069,7 +1278,7 @@ export const listRoster = query({
     const members = (
       await Promise.all(
         active.map(async (application) => {
-          const profile = profilesByUserId.get(application.userId);
+          const profile = profilesByApplicationId.get(application._id);
           const vehicle = profile?.vehicleId
             ? vehiclesById.get(profile.vehicleId)
             : undefined;
@@ -1089,7 +1298,7 @@ export const listRoster = query({
               : null,
             memberType: application.memberType ?? ("alumni" as const),
             isConfirmed: application.status === "confirmed",
-            isViewer: application.userId === viewer.userId,
+            isViewer: application._id === viewer._id,
             arrival: application.arrival,
             arrivalTime: application.arrivalTime,
             departure: application.departure,

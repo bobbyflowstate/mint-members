@@ -7,6 +7,11 @@ import {
   vehicleTypeValidator,
 } from "./lib/profileValidators";
 import { buildVehicleCreatedPayload, logEvent } from "./lib/events";
+import {
+  findPriorApplications,
+  matchesSeason,
+  resolveSeason,
+} from "./lib/seasons";
 
 function validateVehicleFields(args: {
   name: string;
@@ -32,25 +37,64 @@ function validateVehicleFields(args: {
 /**
  * Shared vehicle list for the profile pickers. Gated to members with an
  * active application since entries include license plates.
+ * Vehicles stay cross-season; occupancy is calculated for the requested/active
+ * season, and vehicles referenced by another season are flagged as locked.
  */
 export const list = query({
-  args: {},
-  handler: async (ctx) => {
-    const application = await getActiveApplication(ctx);
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
+    const application = await getActiveApplication(ctx, args.seasonId);
     if (!application) {
       return [];
     }
 
+    const targetSeason = await resolveSeason(ctx, args.seasonId ?? application.seasonId);
     const vehicles = await ctx.db.query("vehicles").collect();
-    // Only profiles with a live application count toward occupancy.
-    const profiles = await listActiveProfiles(ctx);
+    // Only profiles with a live application in this season count toward occupancy.
+    const seasonProfiles = await listActiveProfiles(ctx, args.seasonId);
+
+    // Check which vehicles are referenced in other seasons (to protect historical records)
+    const allProfiles = await ctx.db.query("attendee_profiles").collect();
+    const lockedVehicleIds = new Set<string>();
+    for (const p of allProfiles) {
+      if (!matchesSeason(p.seasonId, targetSeason)) {
+        if (p.vehicleId) lockedVehicleIds.add(p.vehicleId);
+        if (p.sleepingVehicleId) lockedVehicleIds.add(p.sleepingVehicleId);
+      }
+    }
+
+    // Check which vehicle(s) this member used in their most recent prior season with a vehicle
+    const priorVehicleIds = new Set<string>();
+    const priors = await findPriorApplications(
+      ctx,
+      application.userId,
+      application.email,
+      targetSeason
+    );
+    for (const prior of priors) {
+      const priorProfile = await ctx.db
+        .query("attendee_profiles")
+        .withIndex("by_applicationId", (q) =>
+          q.eq("applicationId", prior.application._id)
+        )
+        .first();
+      if (priorProfile?.vehicleId || priorProfile?.sleepingVehicleId) {
+        if (priorProfile.vehicleId) priorVehicleIds.add(priorProfile.vehicleId);
+        if (priorProfile.sleepingVehicleId) {
+          priorVehicleIds.add(priorProfile.sleepingVehicleId);
+        }
+        break;
+      }
+    }
 
     return vehicles
       .map((vehicle) => {
-        const riderCount = profiles.filter(
+        const riderCount = seasonProfiles.filter(
           (profile) => profile.vehicleId === vehicle._id
         ).length;
-        const sleeperCount = profiles.filter(
+        const sleeperCount = seasonProfiles.filter(
           (profile) => profile.sleepingVehicleId === vehicle._id
         ).length;
         return {
@@ -64,6 +108,9 @@ export const list = query({
           riderCount,
           sleeperCount,
           createdByMe: vehicle.createdByUserId === application.userId,
+          usedInCurrentSeason: riderCount > 0 || sleeperCount > 0,
+          usedByMePreviously: priorVehicleIds.has(vehicle._id),
+          lockedByPastSeason: lockedVehicleIds.has(vehicle._id),
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -109,6 +156,7 @@ export const create = mutation({
     });
 
     await logEvent(ctx, {
+      seasonId: application.seasonId,
       applicationId: application._id,
       eventType: "vehicle_created",
       payload: buildVehicleCreatedPayload({
@@ -124,8 +172,9 @@ export const create = mutation({
 });
 
 /**
- * Whoever added a vehicle can fix its name and details later — names are
- * shared and visible to everyone, so typos shouldn't be permanent.
+ * Whoever added a vehicle can fix its name and details later — unless the
+ * vehicle is referenced by a past season's profile, in which case editing
+ * in place would alter historical records.
  */
 export const update = mutation({
   args: {
@@ -146,6 +195,21 @@ export const update = mutation({
     }
     if (vehicle.createdByUserId !== application.userId) {
       throw new Error("Only whoever added this vehicle can edit it");
+    }
+
+    // Protect historical seasons: block in-place edit if referenced by another season
+    const currentSeason = await resolveSeason(ctx, application.seasonId);
+    const allProfiles = await ctx.db.query("attendee_profiles").collect();
+    const usedInOtherSeason = allProfiles.some(
+      (profile) =>
+        (profile.vehicleId === args.vehicleId ||
+          profile.sleepingVehicleId === args.vehicleId) &&
+        !matchesSeason(profile.seasonId, currentSeason)
+    );
+    if (usedInOtherSeason) {
+      throw new Error(
+        "This vehicle is on a past season's record — add a new vehicle instead so previous year records stay accurate"
+      );
     }
 
     validateVehicleFields(args);
@@ -176,6 +240,7 @@ export const update = mutation({
     });
 
     await logEvent(ctx, {
+      seasonId: application.seasonId,
       applicationId: application._id,
       eventType: "vehicle_updated",
       payload: {

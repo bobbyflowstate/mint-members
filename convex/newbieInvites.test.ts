@@ -27,6 +27,66 @@ function getHandler(functionObject: unknown): Handler {
   throw new Error("Unable to locate Convex handler");
 }
 
+function makeDbQuery(tables: {
+  configs?: Array<{ key: string; value: string }>;
+  applications?: unknown[];
+  newbie_invites?: unknown[];
+  email_allowlist?: unknown[];
+}) {
+  return vi.fn((table: string) => {
+    if (table === "seasons") {
+      return {
+        withIndex: () => ({ first: vi.fn().mockResolvedValue(null) }),
+      };
+    }
+    if (table === "config") {
+      const rows = tables.configs ?? [];
+      return {
+        collect: vi.fn().mockResolvedValue(rows),
+        withIndex: (
+          _index: string,
+          cb?: (q: { eq: (field: string, value: string) => string }) => string
+        ) => {
+          const key = cb?.({ eq: (_field, value) => value });
+          return {
+            first: vi
+              .fn()
+              .mockResolvedValue(rows.find((c) => c.key === key) ?? null),
+          };
+        },
+      };
+    }
+    if (table === "applications") {
+      const rows = tables.applications ?? [];
+      return {
+        withIndex: () => ({
+          first: vi.fn().mockResolvedValue(rows[0] ?? null),
+          collect: vi.fn().mockResolvedValue(rows),
+        }),
+      };
+    }
+    if (table === "newbie_invites") {
+      const rows = tables.newbie_invites ?? [];
+      return {
+        withIndex: () => ({
+          collect: vi.fn().mockResolvedValue(rows),
+          order: () => ({ collect: vi.fn().mockResolvedValue(rows) }),
+        }),
+      };
+    }
+    if (table === "email_allowlist") {
+      const rows = tables.email_allowlist ?? [];
+      return {
+        withIndex: () => ({
+          first: vi.fn().mockResolvedValue(rows[0] ?? null),
+          collect: vi.fn().mockResolvedValue(rows),
+        }),
+      };
+    }
+    throw new Error(`Unexpected table ${table}`);
+  });
+}
+
 describe("newbieInvites.submitInvite", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -48,39 +108,18 @@ describe("newbieInvites.submitInvite", () => {
           }
           return null;
         }),
-        query: vi.fn((table: string) => {
-          if (table === "config") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue(null),
-              }),
-            };
-          }
-
-          if (table === "applications") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: applicationId,
-                  userId: "user_1",
-                  firstName: "Alex",
-                  lastName: "Rivera",
-                  email: "sponsor@example.com",
-                  status: "confirmed",
-                }),
-              }),
-            };
-          }
-
-          if (table === "newbie_invites") {
-            return {
-              withIndex: () => ({
-                collect: vi.fn().mockResolvedValue([]),
-              }),
-            };
-          }
-
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          applications: [
+            {
+              _id: applicationId,
+              userId: "user_1",
+              firstName: "Alex",
+              lastName: "Rivera",
+              email: "sponsor@example.com",
+              status: "confirmed",
+            },
+          ],
+          newbie_invites: [],
         }),
         insert: insertSpy,
       },
@@ -133,46 +172,19 @@ describe("newbieInvites.submitInvite", () => {
     const ctx = {
       db: {
         get: vi.fn().mockResolvedValue({ _id: "user_1", email: "sponsor@example.com" }),
-        query: vi.fn((table: string) => {
-          if (table === "config") {
-            return {
-              withIndex: (_index: string, cb: (q: { eq: (field: string, value: string) => string }) => string) => {
-                const key = cb({ eq: (_field, value) => value });
-                return {
-                  first: vi.fn().mockResolvedValue(
-                    key === "departureCutoff"
-                      ? { key: "departureCutoff", value: "2026-09-01" }
-                      : null
-                  ),
-                };
-              },
-            };
-          }
-
-          if (table === "applications") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: "app_1",
-                  userId: "user_1",
-                  firstName: "Alex",
-                  lastName: "Rivera",
-                  email: "sponsor@example.com",
-                  status: "confirmed",
-                }),
-              }),
-            };
-          }
-
-          if (table === "newbie_invites") {
-            return {
-              withIndex: () => ({
-                collect: vi.fn().mockResolvedValue([]),
-              }),
-            };
-          }
-
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          configs: [{ key: "departureCutoff", value: "2026-09-01" }],
+          applications: [
+            {
+              _id: "app_1",
+              userId: "user_1",
+              firstName: "Alex",
+              lastName: "Rivera",
+              email: "sponsor@example.com",
+              status: "confirmed",
+            },
+          ],
+          newbie_invites: [],
         }),
         insert: vi.fn(),
       },
@@ -206,46 +218,19 @@ describe("newbieInvites.submitInvite", () => {
     const ctx = {
       db: {
         get: vi.fn().mockResolvedValue({ _id: "user_1", email: "sponsor@example.com" }),
-        query: vi.fn((table: string) => {
-          if (table === "config") {
-            return {
-              withIndex: (_index: string, cb: (q: { eq: (field: string, value: string) => string }) => string) => {
-                const key = cb({ eq: (_field, value) => value });
-                return {
-                  first: vi.fn().mockResolvedValue(
-                    key === "departureCutoff"
-                      ? { key: "departureCutoff", value: "2026-09-01" }
-                      : null
-                  ),
-                };
-              },
-            };
-          }
-
-          if (table === "applications") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: applicationId,
-                  userId: "user_1",
-                  firstName: "Alex",
-                  lastName: "Rivera",
-                  email: "sponsor@example.com",
-                  status: "confirmed",
-                }),
-              }),
-            };
-          }
-
-          if (table === "newbie_invites") {
-            return {
-              withIndex: () => ({
-                collect: vi.fn().mockResolvedValue([]),
-              }),
-            };
-          }
-
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          configs: [{ key: "departureCutoff", value: "2026-09-01" }],
+          applications: [
+            {
+              _id: applicationId,
+              userId: "user_1",
+              firstName: "Alex",
+              lastName: "Rivera",
+              email: "sponsor@example.com",
+              status: "confirmed",
+            },
+          ],
+          newbie_invites: [],
         }),
         insert: insertSpy,
       },
@@ -279,46 +264,25 @@ describe("newbieInvites.submitInvite", () => {
     const ctx = {
       db: {
         get: vi.fn().mockResolvedValue({ _id: "user_1", email: "second@example.com" }),
-        query: vi.fn((table: string) => {
-          if (table === "config") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue(null),
-              }),
-            };
-          }
-
-          if (table === "applications") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: "app_1",
-                  userId: "user_1",
-                  firstName: "Jordan",
-                  lastName: "Lee",
-                  email: "second@example.com",
-                  status: "confirmed",
-                }),
-              }),
-            };
-          }
-
-          if (table === "newbie_invites") {
-            return {
-              withIndex: () => ({
-                collect: vi.fn().mockResolvedValue([
-                  {
-                    _id: "invite_existing",
-                    sponsorName: "Alex Rivera",
-                    newbieEmail: "sam@example.com",
-                    status: "accepted",
-                  },
-                ]),
-              }),
-            };
-          }
-
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          applications: [
+            {
+              _id: "app_1",
+              userId: "user_1",
+              firstName: "Jordan",
+              lastName: "Lee",
+              email: "second@example.com",
+              status: "confirmed",
+            },
+          ],
+          newbie_invites: [
+            {
+              _id: "invite_existing",
+              sponsorName: "Alex Rivera",
+              newbieEmail: "sam@example.com",
+              status: "accepted",
+            },
+          ],
         }),
         insert: vi.fn(),
       },
@@ -348,45 +312,26 @@ describe("newbieInvites.submitInvite", () => {
     const ctx = {
       db: {
         get: vi.fn().mockResolvedValue({ _id: "user_1", email: "sponsor@example.com" }),
-        query: vi.fn((table: string) => {
-          if (table === "config") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue(null),
-              }),
-            };
-          }
-          if (table === "applications") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: "app_1",
-                  userId: "user_1",
-                  firstName: "Alex",
-                  lastName: "Rivera",
-                  email: "sponsor@example.com",
-                  status: "confirmed",
-                  memberType: "alumni",
-                }),
-              }),
-            };
-          }
-          if (table === "newbie_invites") {
-            return {
-              withIndex: () => ({
-                collect: vi.fn().mockResolvedValue([
-                  {
-                    _id: "invite_old",
-                    newbieEmail: "sam@example.com",
-                    sponsorName: "Alex Rivera",
-                    status: "denied",
-                  },
-                ]),
-              }),
-            };
-          }
-
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          applications: [
+            {
+              _id: "app_1",
+              userId: "user_1",
+              firstName: "Alex",
+              lastName: "Rivera",
+              email: "sponsor@example.com",
+              status: "confirmed",
+              memberType: "alumni",
+            },
+          ],
+          newbie_invites: [
+            {
+              _id: "invite_old",
+              newbieEmail: "sam@example.com",
+              sponsorName: "Alex Rivera",
+              status: "denied",
+            },
+          ],
         }),
         insert: vi.fn().mockResolvedValueOnce(inviteId).mockResolvedValueOnce("event_1"),
       },
@@ -418,51 +363,32 @@ describe("newbieInvites.submitInvite", () => {
     const ctx = {
       db: {
         get: vi.fn().mockResolvedValue({ _id: "user_1", email: "sponsor@example.com" }),
-        query: vi.fn((table: string) => {
-          if (table === "config") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue(null),
-              }),
-            };
-          }
-          if (table === "applications") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: "app_1",
-                  userId: "user_1",
-                  firstName: "Alex",
-                  lastName: "Rivera",
-                  email: "sponsor@example.com",
-                  status: "confirmed",
-                  memberType: "alumni",
-                }),
-              }),
-            };
-          }
-          if (table === "newbie_invites") {
-            return {
-              withIndex: () => ({
-                collect: vi.fn().mockResolvedValue([
-                  {
-                    _id: "invite_old",
-                    newbieEmail: "sam@example.com",
-                    sponsorName: "Old Sponsor",
-                    status: "denied",
-                  },
-                  {
-                    _id: "invite_new",
-                    newbieEmail: "sam@example.com",
-                    sponsorName: "Current Sponsor",
-                    status: "pending",
-                  },
-                ]),
-              }),
-            };
-          }
-
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          applications: [
+            {
+              _id: "app_1",
+              userId: "user_1",
+              firstName: "Alex",
+              lastName: "Rivera",
+              email: "sponsor@example.com",
+              status: "confirmed",
+              memberType: "alumni",
+            },
+          ],
+          newbie_invites: [
+            {
+              _id: "invite_old",
+              newbieEmail: "sam@example.com",
+              sponsorName: "Old Sponsor",
+              status: "denied",
+            },
+            {
+              _id: "invite_new",
+              newbieEmail: "sam@example.com",
+              sponsorName: "Current Sponsor",
+              status: "pending",
+            },
+          ],
         }),
         insert: vi.fn(),
       },
@@ -490,51 +416,32 @@ describe("newbieInvites.submitInvite", () => {
     const ctx = {
       db: {
         get: vi.fn().mockResolvedValue({ _id: "user_1", email: "sponsor@example.com" }),
-        query: vi.fn((table: string) => {
-          if (table === "config") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue(null),
-              }),
-            };
-          }
-          if (table === "applications") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: "app_1",
-                  userId: "user_1",
-                  firstName: "Alex",
-                  lastName: "Rivera",
-                  email: "sponsor@example.com",
-                  status: "confirmed",
-                  memberType: "alumni",
-                }),
-              }),
-            };
-          }
-          if (table === "newbie_invites") {
-            return {
-              withIndex: () => ({
-                collect: vi.fn().mockResolvedValue([
-                  {
-                    _id: "invite_old",
-                    newbieEmail: "sam@example.com",
-                    sponsorName: "Old Sponsor",
-                    status: "denied",
-                  },
-                  {
-                    _id: "invite_new",
-                    newbieEmail: "sam@example.com",
-                    sponsorName: "Current Sponsor",
-                    status: "accepted",
-                  },
-                ]),
-              }),
-            };
-          }
-
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          applications: [
+            {
+              _id: "app_1",
+              userId: "user_1",
+              firstName: "Alex",
+              lastName: "Rivera",
+              email: "sponsor@example.com",
+              status: "confirmed",
+              memberType: "alumni",
+            },
+          ],
+          newbie_invites: [
+            {
+              _id: "invite_old",
+              newbieEmail: "sam@example.com",
+              sponsorName: "Old Sponsor",
+              status: "denied",
+            },
+            {
+              _id: "invite_new",
+              newbieEmail: "sam@example.com",
+              sponsorName: "Current Sponsor",
+              status: "accepted",
+            },
+          ],
         }),
         insert: vi.fn(),
       },
@@ -562,32 +469,18 @@ describe("newbieInvites.submitInvite", () => {
     const ctx = {
       db: {
         get: vi.fn().mockResolvedValue({ _id: "user_1", email: "newbie@example.com" }),
-        query: vi.fn((table: string) => {
-          if (table === "config") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue(null),
-              }),
-            };
-          }
-
-          if (table === "applications") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: "app_1",
-                  userId: "user_1",
-                  firstName: "New",
-                  lastName: "Member",
-                  email: "newbie@example.com",
-                  status: "confirmed",
-                  memberType: "newbie",
-                }),
-              }),
-            };
-          }
-
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          applications: [
+            {
+              _id: "app_1",
+              userId: "user_1",
+              firstName: "New",
+              lastName: "Member",
+              email: "newbie@example.com",
+              status: "confirmed",
+              memberType: "newbie",
+            },
+          ],
         }),
         insert: vi.fn(),
       },
@@ -615,34 +508,19 @@ describe("newbieInvites.submitInvite", () => {
     const ctx = {
       db: {
         get: vi.fn().mockResolvedValue({ _id: "user_1", email: "sponsor@example.com" }),
-        query: vi.fn((table: string) => {
-          if (table === "config") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  key: "newbieInvitesEnabled",
-                  value: "false",
-                }),
-              }),
-            };
-          }
-          if (table === "applications") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: "app_1",
-                  userId: "user_1",
-                  firstName: "Alex",
-                  lastName: "Rivera",
-                  email: "sponsor@example.com",
-                  status: "confirmed",
-                  memberType: "alumni",
-                }),
-              }),
-            };
-          }
-
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          configs: [{ key: "newbieInvitesEnabled", value: "false" }],
+          applications: [
+            {
+              _id: "app_1",
+              userId: "user_1",
+              firstName: "Alex",
+              lastName: "Rivera",
+              email: "sponsor@example.com",
+              status: "confirmed",
+              memberType: "alumni",
+            },
+          ],
         }),
         insert: vi.fn(),
       },
@@ -678,36 +556,26 @@ describe("newbieInvites.listMine", () => {
 
     const ctx = {
       db: {
-        query: vi.fn((table: string) => {
-          if (table === "newbie_invites") {
-            return {
-              withIndex: () => ({
-                order: () => ({
-                  collect: vi.fn().mockResolvedValue([
-                    {
-                      _id: "invite_1",
-                      sponsorUserId: "user_1",
-                      newbieName: "Sam Patel",
-                      newbieEmail: "sam@example.com",
-                      applicationId,
-                      status: "accepted",
-                      createdAt: 1000,
-                    },
-                    {
-                      _id: "invite_2",
-                      sponsorUserId: "user_1",
-                      newbieName: "Taylor Kim",
-                      newbieEmail: "taylor@example.com",
-                      status: "pending",
-                      createdAt: 900,
-                    },
-                  ]),
-                }),
-              }),
-            };
-          }
-
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          newbie_invites: [
+            {
+              _id: "invite_1",
+              sponsorUserId: "user_1",
+              newbieName: "Sam Patel",
+              newbieEmail: "sam@example.com",
+              applicationId,
+              status: "accepted",
+              createdAt: 1000,
+            },
+            {
+              _id: "invite_2",
+              sponsorUserId: "user_1",
+              newbieName: "Taylor Kim",
+              newbieEmail: "taylor@example.com",
+              status: "pending",
+              createdAt: 900,
+            },
+          ],
         }),
         get: vi.fn().mockImplementation(async (id: string) => {
           if (id === applicationId) {
@@ -746,26 +614,16 @@ describe("newbieInvites.listForOps", () => {
   it("includes pending invite review status for ops", async () => {
     const ctx = {
       db: {
-        query: vi.fn((table: string) => {
-          if (table === "newbie_invites") {
-            return {
-              withIndex: () => ({
-                order: () => ({
-                  collect: vi.fn().mockResolvedValue([
-                    {
-                      _id: "invite_1",
-                      newbieEmail: "sam@example.com",
-                      newbieName: "Sam Patel",
-                      status: "pending",
-                      createdAt: 1000,
-                    },
-                  ]),
-                }),
-              }),
-            };
-          }
-
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          newbie_invites: [
+            {
+              _id: "invite_1",
+              newbieEmail: "sam@example.com",
+              newbieName: "Sam Patel",
+              status: "pending",
+              createdAt: 1000,
+            },
+          ],
         }),
         get: vi.fn().mockResolvedValue(null),
       },
@@ -814,16 +672,7 @@ describe("newbieInvites.setInviteDecision", () => {
           }
           return null;
         }),
-        query: vi.fn((table: string) => {
-          if (table === "email_allowlist") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue(null),
-              }),
-            };
-          }
-          throw new Error(`Unexpected table ${table}`);
-        }),
+        query: makeDbQuery({ email_allowlist: [] }),
         insert: insertSpy,
         patch: patchSpy,
       },
@@ -870,18 +719,8 @@ describe("newbieInvites.setInviteDecision", () => {
           approvalEmailSentAt: 123,
           createdAt: 100,
         }),
-        query: vi.fn((table: string) => {
-          if (table === "email_allowlist") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: "allow_1",
-                  email: "sam@example.com",
-                }),
-              }),
-            };
-          }
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          email_allowlist: [{ _id: "allow_1", email: "sam@example.com" }],
         }),
         insert: vi.fn().mockResolvedValue("event_1"),
         patch: vi.fn(),
@@ -912,18 +751,8 @@ describe("newbieInvites.setInviteDecision", () => {
           inviteEmailSentAt: 123,
           createdAt: 100,
         }),
-        query: vi.fn((table: string) => {
-          if (table === "email_allowlist") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue({
-                  _id: "allow_1",
-                  email: "sam@example.com",
-                }),
-              }),
-            };
-          }
-          throw new Error(`Unexpected table ${table}`);
+        query: makeDbQuery({
+          email_allowlist: [{ _id: "allow_1", email: "sam@example.com" }],
         }),
         insert: vi.fn().mockResolvedValue("event_1"),
         patch: vi.fn(),
@@ -975,16 +804,7 @@ describe("newbieInvites.setInviteDecision", () => {
 
           return null;
         }),
-        query: vi.fn((table: string) => {
-          if (table === "email_allowlist") {
-            return {
-              withIndex: () => ({
-                first: vi.fn().mockResolvedValue(opsAllowlistEntry),
-              }),
-            };
-          }
-          throw new Error(`Unexpected table ${table}`);
-        }),
+        query: makeDbQuery({ email_allowlist: [opsAllowlistEntry] }),
         insert: vi.fn().mockResolvedValue("event_1"),
         patch: patchSpy,
         delete: deleteSpy,

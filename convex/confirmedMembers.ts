@@ -5,19 +5,31 @@ import { normalizeConfirmedMemberDetails } from "../src/lib/confirmedMembers/nor
 import { buildConfirmedMemberUpdatedPayload, logEvent } from "./lib/events";
 import { requireOpsPassword } from "./lib/auth";
 import { upsertOpsSignupRow } from "./opsSignupRows";
+import {
+  findUserApplicationForSeasonWithEmailFallback,
+  getActiveSeason,
+  matchesSeason,
+  resolveSeason,
+} from "./lib/seasons";
 
 export const getMine = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) {
       return null;
     }
 
-    const confirmedApplication = await ctx.db
-      .query("applications")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .first();
+    const user = await ctx.db.get(userId);
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    const confirmedApplication = await findUserApplicationForSeasonWithEmailFallback(
+      ctx,
+      userId,
+      user?.email,
+      targetSeason
+    );
 
     if (
       !confirmedApplication ||
@@ -29,7 +41,9 @@ export const getMine = query({
 
     const existingRecord = await ctx.db
       .query("confirmed_members")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .withIndex("by_applicationId", (q) =>
+        q.eq("applicationId", confirmedApplication._id)
+      )
       .first();
 
     return {
@@ -44,6 +58,7 @@ export const getMine = query({
 export const listForOps = query({
   args: {
     opsPassword: v.optional(v.string()),
+    seasonId: v.optional(v.id("seasons")),
   },
   handler: async (ctx, args) => {
     if (!args.opsPassword) {
@@ -52,17 +67,22 @@ export const listForOps = query({
 
     requireOpsPassword(args.opsPassword);
 
-    const confirmedApplications = await ctx.db
-      .query("applications")
-      .withIndex("by_status", (q) => q.eq("status", "confirmed"))
-      .order("desc")
-      .collect();
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    const confirmedApplications = (
+      await ctx.db
+        .query("applications")
+        .withIndex("by_status", (q) => q.eq("status", "confirmed"))
+        .order("desc")
+        .collect()
+    ).filter((app) => matchesSeason(app.seasonId, targetSeason));
 
     const confirmedMembers = await ctx.db.query("confirmed_members").collect();
     const membersByApplicationId = new Map(
       confirmedMembers.map((member) => [member.applicationId, member])
     );
-    const newbieInvites = await ctx.db.query("newbie_invites").collect();
+    const newbieInvites = (
+      await ctx.db.query("newbie_invites").collect()
+    ).filter((invite) => matchesSeason(invite.seasonId, targetSeason));
     const invitesByEmail = new Map(
       newbieInvites.map((invite) => [invite.newbieEmail, invite])
     );
@@ -111,6 +131,7 @@ export const setFullPayment = mutation({
       const app = await ctx.db.get(args.applicationId);
       if (!app) throw new Error("Application not found");
       await ctx.db.insert("confirmed_members", {
+        seasonId: app.seasonId,
         userId: app.userId,
         applicationId: args.applicationId,
         hasBurningManTicket: false,
@@ -162,10 +183,14 @@ export const upsertMine = mutation({
       throw new Error("You must be signed in to update confirmed-member details");
     }
 
-    const confirmedApplication = await ctx.db
-      .query("applications")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
-      .first();
+    const user = await ctx.db.get(userId);
+    const activeSeason = await getActiveSeason(ctx);
+    const confirmedApplication = await findUserApplicationForSeasonWithEmailFallback(
+      ctx,
+      userId,
+      user?.email,
+      activeSeason
+    );
 
     if (
       !confirmedApplication ||
@@ -179,7 +204,9 @@ export const upsertMine = mutation({
     const now = Date.now();
     const existingRecord = await ctx.db
       .query("confirmed_members")
-      .withIndex("by_userId", (q) => q.eq("userId", userId))
+      .withIndex("by_applicationId", (q) =>
+        q.eq("applicationId", confirmedApplication._id)
+      )
       .first();
 
     if (existingRecord) {
@@ -189,6 +216,7 @@ export const upsertMine = mutation({
       });
 
       await logEvent(ctx, {
+        seasonId: confirmedApplication.seasonId,
         applicationId: confirmedApplication._id,
         eventType: "confirmed_member_updated",
         payload: buildConfirmedMemberUpdatedPayload({
@@ -204,6 +232,7 @@ export const upsertMine = mutation({
     }
 
     const recordId = await ctx.db.insert("confirmed_members", {
+      seasonId: confirmedApplication.seasonId,
       userId,
       applicationId: confirmedApplication._id,
       ...normalized,
@@ -212,6 +241,7 @@ export const upsertMine = mutation({
     });
 
     await logEvent(ctx, {
+      seasonId: confirmedApplication.seasonId,
       applicationId: confirmedApplication._id,
       eventType: "confirmed_member_updated",
       payload: buildConfirmedMemberUpdatedPayload({

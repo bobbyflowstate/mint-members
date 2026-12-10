@@ -34,6 +34,10 @@ describe('Convex Schema', () => {
     it('should export published_shift_schedules table', () => {
       expect(schema.tables).toHaveProperty('published_shift_schedules');
     });
+
+    it('should export seasons table', () => {
+      expect(schema.tables).toHaveProperty('seasons');
+    });
   });
 
   describe('applications table', () => {

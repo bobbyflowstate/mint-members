@@ -34,6 +34,13 @@ describe("listActiveProfiles", () => {
     const ctx = {
       db: {
         query: vi.fn((table: string) => {
+          if (table === "seasons") {
+            return {
+              withIndex: vi.fn().mockReturnValue({
+                first: vi.fn().mockResolvedValue(null),
+              }),
+            };
+          }
           if (table === "attendee_profiles") {
             return { collect: vi.fn().mockResolvedValue(profiles) };
           }

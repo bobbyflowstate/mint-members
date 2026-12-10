@@ -185,15 +185,35 @@ export const createReservationCheckout = action({
       throw new Error(`Invalid application status: ${application.status}`);
     }
 
-    // Get reservation fee from config (includes defaults)
-    const config: Record<string, string> = await ctx.runQuery(api.config.getConfig, {});
+    // Guard against paying for a past-season application once a new season is active
+    const activeSeason: Doc<"seasons"> | null = await ctx.runQuery(
+      api.seasons.getActive,
+      {}
+    );
+    if (activeSeason) {
+      const matchesActiveSeason = application.seasonId
+        ? application.seasonId === activeSeason._id
+        : activeSeason.year === "2026";
+      if (!matchesActiveSeason) {
+        throw new Error("Payment is only allowed for the current active season");
+      }
+    }
+
+    // Get reservation fee from season config (includes defaults)
+    const config: Record<string, string> = await ctx.runQuery(
+      api.config.getConfig,
+      application.seasonId ? { seasonId: application.seasonId } : {}
+    );
     const paymentsEnabled = (config.paymentsEnabled ?? "").trim().toLowerCase() === "true";
     if (!paymentsEnabled) {
       throw new Error("Payments are currently disabled");
     }
 
-    // Enforce capacity hard cap — reject if camp is full
-    const capacity = await ctx.runQuery(api.applications.getCapacityStatus, {});
+    // Enforce capacity hard cap for this season — reject if camp is full
+    const capacity = await ctx.runQuery(
+      api.applications.getCapacityStatus,
+      application.seasonId ? { seasonId: application.seasonId } : {}
+    );
     if (capacity.isFull) {
       throw new Error(
         "Camp is at full capacity. No more reservations are being accepted."
@@ -218,7 +238,7 @@ export const createReservationCheckout = action({
           price_data: {
             currency: "usd",
             product_data: {
-              name: "DeMentha Camp Reservation",
+              name: `${config.campName ?? "DeMentha"} ${config.year ?? ""} Camp Reservation`.trim(),
               description: `Reservation for ${application.firstName} ${application.lastName}`,
             },
             unit_amount: reservationFeeCents,
@@ -233,6 +253,8 @@ export const createReservationCheckout = action({
       metadata: {
         applicationId: args.applicationId,
         email: application.email,
+        ...(application.seasonId ? { seasonId: application.seasonId } : {}),
+        ...(config.year ? { seasonYear: config.year } : {}),
       },
     });
 

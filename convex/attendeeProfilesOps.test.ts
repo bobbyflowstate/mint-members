@@ -31,6 +31,7 @@ vi.mock("./lib/events", async (importOriginal) => {
 });
 
 type TableName =
+  | "seasons"
   | "applications"
   | "attendee_profiles"
   | "confirmed_members"
@@ -91,6 +92,7 @@ function profile(overrides: Record<string, unknown> = {}): Row {
 
 function makeCtx(initialTables: Partial<Tables>) {
   const tables: Tables = {
+    seasons: [],
     applications: [],
     attendee_profiles: [],
     confirmed_members: [],
@@ -129,12 +131,13 @@ function makeCtx(initialTables: Partial<Tables>) {
     collect: async () => tables[table],
     withIndex: (_name: string, cb?: (q: { eq: (field: string, value: unknown) => unknown }) => unknown) => {
       const filters: Array<{ field: string; value: unknown }> = [];
-      cb?.({
+      const chain = {
         eq: (field: string, value: unknown) => {
           filters.push({ field, value });
-          return {};
+          return chain;
         },
-      });
+      };
+      cb?.(chain);
 
       const matching = () =>
         tables[table].filter((row) =>
@@ -143,6 +146,7 @@ function makeCtx(initialTables: Partial<Tables>) {
 
       return {
         first: async () => matching()[0] ?? null,
+        collect: async () => matching(),
         order: () => ({ collect: async () => matching() }),
       };
     },

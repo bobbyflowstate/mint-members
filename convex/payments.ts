@@ -8,9 +8,13 @@ import {
   buildWebhookErrorPayload,
   buildCapacityExceededPayload,
 } from "./lib/events";
-import { CONFIG_DEFAULTS, parseMaxMembers } from "./config";
 import { upsertOpsSignupRow } from "./opsSignupRows";
 import { countsTowardCapacity } from "./lib/capacity";
+import {
+  getSeasonSettings,
+  matchesSeason,
+  resolveApplicationSeason,
+} from "./lib/seasons";
 
 /**
  * Update application with checkout session (internal mutation)
@@ -77,7 +81,10 @@ export const logPaymentEvent = mutation({
         break;
     }
 
+    const application = await ctx.db.get(args.applicationId);
+
     await logEvent(ctx, {
+      seasonId: application?.seasonId,
       applicationId: args.applicationId,
       stripeSessionId: args.stripeSessionId,
       eventType: args.eventType,
@@ -126,6 +133,7 @@ export const handleCheckoutSuccess = mutation({
 
     if (application.cancelled) {
       await logEvent(ctx, {
+        seasonId: application.seasonId,
         applicationId: application._id,
         stripeSessionId: args.stripeSessionId,
         eventType: "payment_failed",
@@ -144,16 +152,12 @@ export const handleCheckoutSuccess = mutation({
       };
     }
 
-    // === CAPACITY HARD CAP (serialized — race-condition safe) ===
+    // === CAPACITY HARD CAP (serialized — race-condition safe, season-scoped) ===
     // This mutation runs in a serializable transaction, so two concurrent
     // calls will be serialized. The second one WILL see the first one's write.
-    const maxMembersConfig = await ctx.db
-      .query("config")
-      .withIndex("by_key", (q) => q.eq("key", "maxMembers"))
-      .first();
-    const maxMembers = parseMaxMembers(
-      maxMembersConfig?.value ?? CONFIG_DEFAULTS.maxMembers
-    );
+    const appSeason = await resolveApplicationSeason(ctx, application.seasonId);
+    const settings = await getSeasonSettings(ctx, appSeason);
+    const maxMembers = settings.maxMembers;
 
     if (maxMembers > 0) {
       const confirmed = await ctx.db
@@ -161,11 +165,14 @@ export const handleCheckoutSuccess = mutation({
         .withIndex("by_status", (q) => q.eq("status", "confirmed"))
         .collect();
 
-      const confirmedCount = confirmed.filter(countsTowardCapacity).length;
+      const confirmedCount = confirmed.filter(
+        (app) => matchesSeason(app.seasonId, appSeason) && countsTowardCapacity(app)
+      ).length;
 
       if (confirmedCount >= maxMembers) {
-        // Camp is full — do NOT confirm. Flag for automatic refund.
+        // Camp is full for this season — do NOT confirm. Flag for automatic refund.
         await logEvent(ctx, {
+          seasonId: application.seasonId,
           applicationId: application._id,
           stripeSessionId: args.stripeSessionId,
           eventType: "capacity_exceeded",
@@ -197,6 +204,7 @@ export const handleCheckoutSuccess = mutation({
 
     // Log success event
     await logEvent(ctx, {
+      seasonId: application.seasonId,
       applicationId: application._id,
       stripeSessionId: args.stripeSessionId,
       eventType: "payment_success",
@@ -242,6 +250,7 @@ export const handleCheckoutFailed = mutation({
 
     // Log failure event
     await logEvent(ctx, {
+      seasonId: application.seasonId,
       applicationId: application._id,
       stripeSessionId: args.stripeSessionId,
       eventType: "payment_failed",
@@ -277,6 +286,7 @@ export const logRefundOutcome = mutation({
     );
 
     await logEvent(ctx, {
+      seasonId: application?.seasonId,
       applicationId: application?._id,
       stripeSessionId: args.stripeSessionId,
       eventType: "capacity_exceeded",
@@ -380,6 +390,7 @@ export const manuallyConfirmPayment = mutation({
 
     // Log manual confirmation
     await logEvent(ctx, {
+      seasonId: application.seasonId,
       applicationId: args.applicationId,
       eventType: "payment_success",
       payload: {

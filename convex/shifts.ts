@@ -1,7 +1,9 @@
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { getCurrentUserEmail, requireOpsPassword } from "./lib/auth";
+import { matchesSeason, resolveSeason } from "./lib/seasons";
 
 const shiftRowValidator = v.object({
   date: v.string(),
@@ -79,12 +81,13 @@ export function toPublicPublishedSchedule(schedule: {
 type ReplacementContext = {
   db: {
     query: (table: "published_shift_schedules") => {
-      collect: () => Promise<Array<{ _id: unknown }>>;
+      collect: () => Promise<Array<{ _id: unknown; seasonId?: Id<"seasons"> }>>;
     };
     delete: (id: unknown) => Promise<unknown> | unknown;
     insert: (
       table: "published_shift_schedules",
       value: {
+        seasonId?: Id<"seasons">;
         rows: PublicShiftRow[];
         publishedAt: number;
         publishedBy: string;
@@ -97,12 +100,16 @@ export async function replacePublishedSchedule(
   ctx: ReplacementContext,
   rows: PublicShiftRow[],
   publishedBy: string,
-  publishedAt = Date.now()
+  publishedAt = Date.now(),
+  targetSeason: { _id: Id<"seasons">; year: string } | null = null
 ) {
   assertPublishableSchedule(rows);
-  const previous = await ctx.db.query("published_shift_schedules").collect();
+  const previous = (await ctx.db.query("published_shift_schedules").collect()).filter(
+    (schedule) => matchesSeason(schedule.seasonId, targetSeason)
+  );
   for (const schedule of previous) await ctx.db.delete(schedule._id);
   const id = await ctx.db.insert("published_shift_schedules", {
+    seasonId: targetSeason?._id,
     rows,
     publishedAt,
     publishedBy,
@@ -111,19 +118,32 @@ export async function replacePublishedSchedule(
 }
 
 export const getPublished = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    seasonId: v.optional(v.id("seasons")),
+  },
+  handler: async (ctx, args) => {
     requireAuthenticatedMember(await getAuthUserId(ctx));
-    const schedule = await ctx.db.query("published_shift_schedules").first();
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    const schedules = await ctx.db.query("published_shift_schedules").collect();
+    const schedule = schedules.find((row) =>
+      matchesSeason(row.seasonId, targetSeason)
+    );
     return schedule ? toPublicPublishedSchedule(schedule) : null;
   },
 });
 
 export const getPublishedForOps = query({
-  args: { opsPassword: v.string() },
+  args: {
+    opsPassword: v.string(),
+    seasonId: v.optional(v.id("seasons")),
+  },
   handler: async (ctx, args) => {
     requireOpsPassword(args.opsPassword);
-    const schedule = await ctx.db.query("published_shift_schedules").first();
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
+    const schedules = await ctx.db.query("published_shift_schedules").collect();
+    const schedule = schedules.find((row) =>
+      matchesSeason(row.seasonId, targetSeason)
+    );
     return schedule ? toPublicPublishedSchedule(schedule) : null;
   },
 });
@@ -131,14 +151,18 @@ export const getPublishedForOps = query({
 export const publish = mutation({
   args: {
     opsPassword: v.string(),
+    seasonId: v.optional(v.id("seasons")),
     rows: v.array(shiftRowValidator),
   },
   handler: async (ctx, args) => {
     requireOpsPassword(args.opsPassword);
+    const targetSeason = await resolveSeason(ctx, args.seasonId);
     return await replacePublishedSchedule(
       ctx as unknown as ReplacementContext,
       args.rows,
-      await getCurrentUserEmail(ctx)
+      await getCurrentUserEmail(ctx),
+      Date.now(),
+      targetSeason
     );
   },
 });

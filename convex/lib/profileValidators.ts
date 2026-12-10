@@ -1,6 +1,13 @@
 import { v } from "convex/values";
 import { QueryCtx } from "../_generated/server";
+import { Id } from "../_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
+import {
+  findEmailApplicationForSeason,
+  findUserApplicationForSeason,
+  matchesSeason,
+  resolveSeason,
+} from "./seasons";
 
 /**
  * Convex validators for attendee profile enums. Values must stay in sync
@@ -53,17 +60,23 @@ export function countsForLogistics(
 }
 
 /**
- * All attendee profiles whose linked application is still active — the set
- * that should count toward vehicle/sleeping occupancy. Profiles are never
- * deleted, so a cancelled or rejected member's row would otherwise keep
- * inflating rider/sleeper counts.
+ * All attendee profiles whose linked application is active for the target
+ * season (defaults to active season) — the set that should count toward
+ * vehicle/sleeping occupancy.
  */
-export async function listActiveProfiles(ctx: QueryCtx) {
+export async function listActiveProfiles(
+  ctx: QueryCtx,
+  requestedSeasonId?: Id<"seasons">
+) {
+  const targetSeason = await resolveSeason(ctx, requestedSeasonId);
   const profiles = await ctx.db.query("attendee_profiles").collect();
   const results = [];
   for (const profile of profiles) {
     const application = await ctx.db.get(profile.applicationId);
-    if (countsForLogistics(application)) {
+    if (
+      countsForLogistics(application) &&
+      matchesSeason(application?.seasonId, targetSeason)
+    ) {
       results.push(profile);
     }
   }
@@ -71,20 +84,35 @@ export async function listActiveProfiles(ctx: QueryCtx) {
 }
 
 /**
- * The signed-in user's active application: exists, not cancelled, not
- * rejected. Profile data is open to all members with a live application,
- * not just confirmed ones.
+ * The signed-in user's active application for the target season (defaults to
+ * active season): exists, not cancelled, not rejected.
  */
-export async function getActiveApplication(ctx: QueryCtx) {
+export async function getActiveApplication(
+  ctx: QueryCtx,
+  requestedSeasonId?: Id<"seasons">
+) {
   const userId = await getAuthUserId(ctx);
   if (!userId) {
     return null;
   }
 
-  const application = await ctx.db
-    .query("applications")
-    .withIndex("by_userId", (q) => q.eq("userId", userId))
-    .first();
+  const targetSeason = await resolveSeason(ctx, requestedSeasonId);
+  let application = await findUserApplicationForSeason(
+    ctx,
+    userId,
+    targetSeason
+  );
+
+  if (!application && requestedSeasonId) {
+    const user = await ctx.db.get(userId);
+    if (user?.email) {
+      application = await findEmailApplicationForSeason(
+        ctx,
+        user.email,
+        targetSeason
+      );
+    }
+  }
 
   if (!countsForLogistics(application)) {
     return null;
