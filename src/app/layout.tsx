@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { Archivo, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Barlow, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 
-const archivo = Archivo({
-  variable: "--font-archivo",
+const barlow = Barlow({
+  variable: "--font-barlow",
   subsets: ["latin"],
+  weight: ["500", "600", "700"],
   display: "swap",
 });
 
@@ -60,7 +61,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${archivo.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
+      className={`${barlow.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
     >
       <body className="font-sans antialiased min-h-screen bg-gradient-to-b from-slate-900 to-slate-800">
         <Providers>{children}</Providers>
