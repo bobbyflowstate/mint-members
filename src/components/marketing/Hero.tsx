@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { Authenticated, Unauthenticated, AuthLoading } from "convex/react";
 import { LandingContent } from "@/config/content";
+import { AnimatedYear } from "./AnimatedYear";
 
 interface HeroProps {
   content: LandingContent;
@@ -10,7 +12,7 @@ interface HeroProps {
 
 export function Hero({ content }: HeroProps) {
   return (
-    <section className="relative overflow-hidden py-20 sm:py-32">
+    <section className="relative overflow-hidden py-16 sm:py-28">
       {/* Background decoration */}
       <div className="absolute inset-0 -z-10">
         <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/20 via-transparent to-amber-500/20" />
@@ -18,23 +20,39 @@ export function Hero({ content }: HeroProps) {
       </div>
 
       <div className="mx-auto max-w-7xl px-6 lg:px-8">
-        <div className="mx-auto max-w-2xl text-center">
-          {/* Camp name badge */}
-          <div className="mb-8 flex justify-center">
-            <div className="relative rounded-full px-4 py-1.5 text-sm leading-6 text-emerald-400 ring-1 ring-emerald-500/30 hover:ring-emerald-500/50 transition-all">
-              <span className="font-semibold">{content.campName}</span>
-              <span className="mx-2 text-slate-500">•</span>
-              <span className="text-slate-400">{content.burningManDates}</span>
+        <div className="mx-auto max-w-3xl text-center">
+          {/* DeMentha mint leaf emblem + season pill */}
+          <div className="mb-8 flex flex-col items-center gap-4">
+            <Image
+              src="/logo.png"
+              alt={`${content.campName} logo`}
+              width={112}
+              height={76}
+              priority
+              className="h-14 w-auto drop-shadow-[0_6px_24px_rgba(16,185,129,0.28)]"
+            />
+            <div className="relative inline-flex items-center gap-2 rounded-full bg-emerald-500/10 px-4 py-1.5 text-sm leading-6 text-emerald-300 ring-1 ring-emerald-400/35 backdrop-blur-sm">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
+              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-200">
+                {content.year} Season
+              </span>
+              <span className="text-slate-500">•</span>
+              <span className="text-slate-300">{content.burningManDates}</span>
             </div>
           </div>
 
-          {/* Main heading */}
-          <h1 className="text-4xl font-bold tracking-tight text-white sm:text-6xl">
-            {content.heroTitle}
+          {/* Main heading with oversized animated year */}
+          <h1 className="font-display text-4xl font-semibold tracking-tight text-white sm:text-6xl leading-[1.08]">
+            <span className="block">
+              Join {content.campName} at Burning Man
+            </span>
+            <span className="mt-3 block">
+              <AnimatedYear year={content.year} />
+            </span>
           </h1>
 
           {/* Subtitle */}
-          <p className="mt-6 text-lg leading-8 text-slate-300">
+          <p className="mx-auto mt-6 max-w-xl text-lg leading-8 text-slate-300">
             {content.heroSubtitle}
           </p>
 
@@ -43,7 +61,7 @@ export function Hero({ content }: HeroProps) {
             <Unauthenticated>
               <Link
                 href="/profile"
-                className="rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 transition-all"
+                className="rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-slate-950 shadow-sm hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 transition-all"
               >
                 Member Sign In
               </Link>
@@ -51,7 +69,7 @@ export function Hero({ content }: HeroProps) {
             <Authenticated>
               <Link
                 href="/profile"
-                className="rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 transition-all"
+                className="rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-slate-950 shadow-sm hover:bg-emerald-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 transition-all"
               >
                 My Profile
               </Link>
@@ -72,20 +90,26 @@ export function Hero({ content }: HeroProps) {
           {/* Key info */}
           <div className="mt-16 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-xl bg-white/5 backdrop-blur-sm p-6 ring-1 ring-white/10">
-              <p className="text-sm text-slate-400">Reservation Fee</p>
-              <p className="mt-2 text-2xl font-bold text-white">
+              <p className="text-xs font-mono uppercase tracking-wider text-slate-400">
+                Reservation Fee
+              </p>
+              <p className="mt-2 font-display text-2xl font-semibold text-white">
                 {content.reservationFeeFormatted}
               </p>
             </div>
             <div className="rounded-xl bg-white/5 backdrop-blur-sm p-6 ring-1 ring-white/10">
-              <p className="text-sm text-slate-400">Camp Dates</p>
-              <p className="mt-2 text-2xl font-bold text-white">
+              <p className="text-xs font-mono uppercase tracking-wider text-slate-400">
+                Camp Dates
+              </p>
+              <p className="mt-2 font-display text-2xl font-semibold text-white">
                 {content.campDates}
               </p>
             </div>
             <div className="rounded-xl bg-white/5 backdrop-blur-sm p-6 ring-1 ring-white/10">
-              <p className="text-sm text-slate-400">Location</p>
-              <p className="mt-2 text-2xl font-bold text-white">
+              <p className="text-xs font-mono uppercase tracking-wider text-slate-400">
+                Location
+              </p>
+              <p className="mt-2 font-display text-2xl font-semibold text-white">
                 Black Rock City
               </p>
             </div>

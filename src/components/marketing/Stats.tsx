@@ -35,8 +35,8 @@ export function Stats({ content }: StatsProps) {
       <div className="mx-auto max-w-7xl px-6 lg:px-8">
         <div className="mx-auto max-w-2xl lg:max-w-none">
           <div className="text-center">
-            <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-              Important Dates & Details
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+              {content.year} Dates &amp; Details
             </h2>
             <p className="mt-4 text-lg leading-8 text-slate-300">
               Everything you need to know about joining {content.campName}
@@ -48,13 +48,13 @@ export function Stats({ content }: StatsProps) {
                 key={stat.label}
                 className="flex flex-col bg-white/5 backdrop-blur-sm p-8 ring-1 ring-white/10 rounded-xl"
               >
-                <dt className="text-sm font-semibold leading-6 text-slate-400">
+                <dt className="text-xs font-mono uppercase tracking-wider leading-6 text-slate-400">
                   {stat.label}
                 </dt>
-                <dd className="order-first text-2xl font-bold tracking-tight text-white">
+                <dd className="order-first font-display text-2xl font-semibold tracking-tight text-white">
                   {stat.value}
                 </dd>
-                <dd className="mt-2 text-xs text-slate-500">
+                <dd className="mt-2 text-xs text-slate-400">
                   {stat.description}
                 </dd>
               </div>

@@ -28,10 +28,10 @@ export function Expectations({ content, showHeader = true }: ExpectationsProps) 
       <div className="mx-auto max-w-7xl px-6 lg:px-8">
         {showHeader && (
           <div className="mx-auto max-w-2xl lg:text-center">
-            <h2 className="text-base font-semibold leading-7 text-emerald-400">
+            <h2 className="font-mono text-xs font-semibold uppercase tracking-widest leading-7 text-emerald-400">
               Before You Apply
             </h2>
-            <p className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            <p className="mt-2 font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl">
               What We Expect From Members
             </p>
             <p className="mt-6 text-lg leading-8 text-slate-300">
@@ -47,7 +47,7 @@ export function Expectations({ content, showHeader = true }: ExpectationsProps) 
                 key={expectation.title}
                 className="relative bg-white/5 backdrop-blur-sm rounded-2xl p-8 ring-1 ring-white/10"
               >
-                <dt className="flex items-center gap-x-3 text-lg font-semibold leading-7 text-white">
+                <dt className="flex items-center gap-x-3 font-display text-lg font-semibold leading-7 text-white">
                   <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
                     {icons[index]}
                   </div>
