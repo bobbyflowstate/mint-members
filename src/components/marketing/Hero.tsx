@@ -58,7 +58,7 @@ export function Hero({ content }: HeroProps) {
                     {content.year} Season
                   </span>
                 </span>
-                <span className="hidden sm:inline text-[#4c5847]">//</span>
+                <span className="hidden sm:inline text-[#4c5847]">{"//"}</span>
                 <span className="text-[#c5cebe] whitespace-nowrap">
                   {content.burningManDates}
                 </span>

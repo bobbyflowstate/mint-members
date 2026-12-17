@@ -39,7 +39,7 @@ export default function Home() {
           <span className="inline-flex items-center gap-2">
             <span className="h-1.5 w-1.5 rounded-full bg-[#59be5c]" />
             <span className="text-[#cfd7c7]">{content.campName}</span>
-            <span className="hidden sm:inline text-[#5c6756]">//</span>
+            <span className="hidden sm:inline text-[#5c6756]">{"//"}</span>
             <span className="hidden sm:inline">Camp HQ</span>
           </span>
           <span className="text-[#7c8875]">

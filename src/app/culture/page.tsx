@@ -133,7 +133,7 @@ export default function CulturePage() {
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               DeMentha Member Guide
             </span>
-            <span className="text-slate-600">//</span>
+            <span className="text-slate-600">{"//"}</span>
             <span className="uppercase tracking-[0.12em]">
               Culture, commitments, and expectations
             </span>

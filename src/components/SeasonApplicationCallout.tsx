@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { Spinner } from "@/components/Spinner";
 import { isFlagEnabled } from "@/lib/config/flags";
 
 interface SeasonApplicationCalloutProps {
@@ -38,11 +39,15 @@ export function SeasonApplicationCallout({
     applicationsOpenProp === undefined;
   const config = useQuery(api.config.getConfig, shouldFetch ? {} : "skip");
 
+  if (shouldFetch && config === undefined) {
+    return <Spinner />;
+  }
+
   const year = yearProp ?? config?.year ?? "";
   const campName = campNameProp ?? config?.campName ?? "DeMentha";
   const applicationsOpen =
     applicationsOpenProp ??
-    (config ? isFlagEnabled(config.applicationsOpen) : true);
+    (config ? isFlagEnabled(config.applicationsOpen) : false);
 
   const seasonLabel = year ? `${year} Season` : "Current Season";
 
@@ -51,7 +56,7 @@ export function SeasonApplicationCallout({
       <div className="rounded-lg border border-[#d8e0cf]/14 bg-[#161c16]/85 px-6 py-10 text-center sm:px-10">
         <div className="inline-flex items-center gap-2 rounded-sm border border-[#d8e0cf]/20 bg-[#101510] px-3 py-1 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-slate-300">
           <span>{seasonLabel}</span>
-          <span className="text-slate-600">//</span>
+          <span className="text-slate-600">{"//"}</span>
           <span>Opening Soon</span>
         </div>
         <h2 className="mt-5 font-display text-2xl font-semibold tracking-tight text-[#f1f4ec] sm:text-3xl">
@@ -79,7 +84,7 @@ export function SeasonApplicationCallout({
       <div className="inline-flex items-center gap-2 rounded-sm border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-200">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(89,190,92,0.9)]" />
         <span>{seasonLabel}</span>
-        <span className="text-emerald-300/40">//</span>
+        <span className="text-emerald-300/40">{"//"}</span>
         <span>Applications Open</span>
       </div>
       <h2 className="mt-5 font-display text-2xl font-semibold tracking-tight text-[#f1f4ec] sm:text-3xl">
