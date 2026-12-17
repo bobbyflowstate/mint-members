@@ -20,13 +20,17 @@ import {
 import { computeProfileCompleteness } from "@/lib/attendeeProfile/completeness";
 import { AppConfig, LandingContent, getLandingContent } from "@/config/content";
 import { MemberSeasonSelector } from "@/components/MemberSeasonSelector";
+import { SeasonApplicationCallout } from "@/components/SeasonApplicationCallout";
+import { isFlagEnabled } from "@/lib/config/flags";
 import { Id } from "../../../convex/_generated/dataModel";
 
 function ProfileSections({
   content,
+  applicationsOpen,
   seasonId,
 }: {
   content: LandingContent;
+  applicationsOpen: boolean;
   seasonId?: Id<"seasons">;
 }) {
   const data = useQuery(
@@ -39,24 +43,25 @@ function ProfileSections({
   }
 
   if (data === null) {
+    if (!seasonId) {
+      return (
+        <SeasonApplicationCallout
+          context="profile"
+          year={content.year}
+          campName={content.campName}
+          applicationsOpen={applicationsOpen}
+        />
+      );
+    }
+
     return (
-      <div className="rounded-2xl bg-white/5 backdrop-blur-sm p-8 ring-1 ring-white/10 text-center">
+      <div className="rounded-lg border border-[#d8e0cf]/14 bg-[#161c16]/85 p-8 text-center">
         <h2 className="text-xl font-semibold text-white">
-          {seasonId ? "No Profile for This Season" : "No Active Application"}
+          No Profile for This Season
         </h2>
         <p className="mt-2 text-slate-400 max-w-sm mx-auto">
-          {seasonId
-            ? "We don't have an application or attendee profile on file for this season."
-            : "Your attendee profile becomes available once you have an active application."}
+          We don&apos;t have an application or attendee profile on file for this season.
         </p>
-        {!seasonId && (
-          <Link
-            href="/apply"
-            className="mt-6 inline-block rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-400 transition-all"
-          >
-            Go to Application
-          </Link>
-        )}
       </div>
     );
   }
@@ -139,6 +144,7 @@ export default function ProfilePage() {
   }
 
   const content = getLandingContent(config as AppConfig);
+  const applicationsOpen = isFlagEnabled((config as AppConfig).applicationsOpen);
 
   return (
     <main className="min-h-screen py-12 sm:py-20">
@@ -202,7 +208,11 @@ export default function ProfilePage() {
             pastSeasonNote="read-only profile archive"
           />
           <ErrorBoundary>
-            <ProfileSections content={content} seasonId={selectedSeasonId} />
+            <ProfileSections
+              content={content}
+              applicationsOpen={applicationsOpen}
+              seasonId={selectedSeasonId}
+            />
           </ErrorBoundary>
         </Authenticated>
       </div>

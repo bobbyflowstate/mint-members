@@ -8,6 +8,7 @@ import { api } from "../../../../convex/_generated/api";
 import { AuthModal, UserButton } from "@/components/auth";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Spinner } from "@/components/Spinner";
+import { SeasonApplicationCallout } from "@/components/SeasonApplicationCallout";
 import { LntModuleRunner } from "@/components/training/LntModuleRunner";
 import { lntModule } from "@/lib/training/lnt";
 import { parseProgressState, selectModuleProgress } from "@/lib/training/progress";
@@ -21,7 +22,7 @@ function LntTraining() {
   const complete = useMutation(api.training.completeMine);
 
   if (progressRecords === undefined || roster === undefined) return <Spinner />;
-  if (roster === null) return <div className="rounded-2xl bg-white/5 p-8 text-center ring-1 ring-white/10"><h2 className="text-xl font-semibold text-white">No active application</h2><p className="mt-2 text-slate-400">Member training becomes available once you have an active camp application.</p><Link className="mt-5 inline-block text-emerald-300" href="/apply">Go to application →</Link></div>;
+  if (roster === null) return <SeasonApplicationCallout context="training" />;
   const memberName = roster.members.find((member) => member.isViewer)?.fullName ?? "DeMenthian";
   const progress = selectModuleProgress(
     progressRecords,

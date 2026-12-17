@@ -16,6 +16,8 @@ import { AppConfig, LandingContent, getLandingContent } from "@/config/content";
 import { TrainingDashboardCard } from "@/components/training/TrainingDashboardCard";
 import { PhotoLightbox } from "@/components/PhotoLightbox";
 import { MemberSeasonSelector } from "@/components/MemberSeasonSelector";
+import { SeasonApplicationCallout } from "@/components/SeasonApplicationCallout";
+import { isFlagEnabled } from "@/lib/config/flags";
 import { Id } from "../../../convex/_generated/dataModel";
 
 type RosterData = NonNullable<
@@ -251,9 +253,11 @@ function RosterViewToggle({
 
 function Roster({
   content,
+  applicationsOpen,
   seasonId,
 }: {
   content: LandingContent;
+  applicationsOpen: boolean;
   seasonId?: Id<"seasons">;
 }) {
   const isPastSeason = Boolean(seasonId);
@@ -271,24 +275,25 @@ function Roster({
   }
 
   if (data === null) {
+    if (!isPastSeason) {
+      return (
+        <SeasonApplicationCallout
+          context="dashboard"
+          year={content.year}
+          campName={content.campName}
+          applicationsOpen={applicationsOpen}
+        />
+      );
+    }
+
     return (
-      <div className="rounded-2xl bg-white/5 backdrop-blur-sm p-8 ring-1 ring-white/10 text-center">
+      <div className="rounded-lg border border-[#d8e0cf]/14 bg-[#161c16]/85 p-8 text-center">
         <h2 className="text-xl font-semibold text-white">
-          {isPastSeason ? "No Roster Access for This Season" : "No Active Application"}
+          No Roster Access for This Season
         </h2>
         <p className="mt-2 text-slate-400 max-w-sm mx-auto">
-          {isPastSeason
-            ? "You didn't have an active application for this past season."
-            : "The camp dashboard becomes available once you have an active application."}
+          You didn&apos;t have an active application for this past season.
         </p>
-        {!isPastSeason && (
-          <Link
-            href="/apply"
-            className="mt-6 inline-block rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-400 transition-all"
-          >
-            Go to Application
-          </Link>
-        )}
       </div>
     );
   }
@@ -433,6 +438,7 @@ export default function DashboardPage() {
   }
 
   const content = getLandingContent(config as AppConfig);
+  const applicationsOpen = isFlagEnabled((config as AppConfig).applicationsOpen);
 
   return (
     <main className="min-h-screen py-12 sm:py-20">
@@ -491,7 +497,11 @@ export default function DashboardPage() {
             pastSeasonNote="archived roster"
           />
           <ErrorBoundary>
-            <Roster content={content} seasonId={selectedSeasonId} />
+            <Roster
+              content={content}
+              applicationsOpen={applicationsOpen}
+              seasonId={selectedSeasonId}
+            />
           </ErrorBoundary>
         </Authenticated>
       </div>
