@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
-import { Barlow, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Bricolage_Grotesque, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 
-const barlow = Barlow({
-  variable: "--font-barlow",
+const bricolageGrotesque = Bricolage_Grotesque({
+  variable: "--font-bricolage",
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
   display: "swap",
 });
 
@@ -61,7 +60,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${barlow.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
+      className={`${bricolageGrotesque.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
     >
       <body className="font-sans antialiased min-h-screen bg-gradient-to-b from-slate-900 to-slate-800">
         <Providers>{children}</Providers>
