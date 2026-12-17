@@ -1,6 +1,7 @@
 import { convexAuth } from "@convex-dev/auth/server";
 import { Email } from "@convex-dev/auth/providers/Email";
 import { Resend } from "resend";
+import { renderDementhaEmail } from "./lib/emailTemplate";
 
 /**
  * Dementha authentication configuration
@@ -40,33 +41,29 @@ export const { auth, signIn, signOut, store } = convexAuth({
             from: fromEmail,
             to: email,
             subject: "Sign in to DeMentha",
-            html: `
-              <!DOCTYPE html>
-              <html>
-                <head>
-                  <meta charset="utf-8">
-                  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                </head>
-                <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 500px; margin: 0 auto; padding: 40px 20px;">
-                  <div style="text-align: center;">
-                    <h1 style="color: #10b981; margin-bottom: 24px;">DeMentha Camp</h1>
-                    <p style="color: #374151; font-size: 16px; margin-bottom: 32px;">
-                      Click the button below to sign in to your account:
-                    </p>
-                    <a href="${url}" 
-                       style="display: inline-block; background: #10b981; color: white; padding: 14px 32px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px;">
-                      Sign In to DeMentha
-                    </a>
-                    <p style="color: #9ca3af; font-size: 14px; margin-top: 32px;">
-                      This link expires in 15 minutes.
-                    </p>
-                    <p style="color: #9ca3af; font-size: 12px; margin-top: 24px;">
-                      If you didn't request this email, you can safely ignore it.
-                    </p>
-                  </div>
-                </body>
-              </html>
-            `,
+            text: [
+              "DeMentha // Camp HQ",
+              "",
+              "Use the link below to sign in to your DeMentha account:",
+              url,
+              "",
+              "This link expires in 15 minutes.",
+              "If you didn't request this email, you can safely ignore it.",
+            ].join("\n"),
+            html: renderDementhaEmail({
+              preheader: "Your one-time sign-in link for DeMentha Camp HQ (expires in 15 minutes).",
+              eyebrow: "Access // Magic Link",
+              heading: "Sign in to DeMentha",
+              paragraphs: [
+                "Use the button below to access your DeMentha Camp HQ account.",
+              ],
+              ctaLabel: "Sign In to DeMentha",
+              ctaUrl: url,
+              note: "Link expires in 15 minutes.",
+              footerNote:
+                "If you didn't request this email, you can safely ignore it.",
+              siteUrl: process.env.SITE_URL,
+            }),
           });
 
           if (error) {

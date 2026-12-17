@@ -4,6 +4,7 @@ import { action } from "./_generated/server";
 import { v } from "convex/values";
 import { Resend } from "resend";
 import { api } from "./_generated/api";
+import { renderDementhaEmail } from "./lib/emailTemplate";
 
 async function sendInviteEmail(
   ctx: any,
@@ -13,6 +14,7 @@ async function sendInviteEmail(
     emailType: "approved";
     subject: string;
     text: string;
+    html: string;
   }
 ) {
   const resendApiKey = process.env.AUTH_RESEND_KEY;
@@ -35,6 +37,7 @@ async function sendInviteEmail(
     to: args.newbieEmail,
     subject: args.subject,
     text: args.text,
+    html: args.html,
   });
 
   if (error) {
@@ -60,13 +63,27 @@ export const sendInviteApprovedEmail = action({
       throw new Error("SITE_URL is not configured");
     }
 
+    const applyUrl = `${siteUrl.replace(/\/$/, "")}/apply`;
+
     try {
       await sendInviteEmail(ctx, {
         inviteId: args.inviteId,
         newbieEmail: args.newbieEmail,
         emailType: "approved",
         subject: "You can now apply to DeMentha",
-        text: `Your invite to DeMentha from ${args.sponsorName} has been accepted. You can now apply here: ${siteUrl.replace(/\/$/, "")}/apply`,
+        text: `Your invite to DeMentha from ${args.sponsorName} has been accepted. You can now apply here: ${applyUrl}`,
+        html: renderDementhaEmail({
+          preheader: `Your invite to DeMentha from ${args.sponsorName} has been approved — you can now apply.`,
+          eyebrow: "Invite // Approved",
+          heading: "You can now apply to DeMentha",
+          paragraphs: [
+            `Your sponsorship invite from ${args.sponsorName} has been approved by DeMentha Ops.`,
+            "Head over to Camp HQ to submit your application and reserve your spot for the burn.",
+          ],
+          ctaLabel: "Apply to Join Camp",
+          ctaUrl: applyUrl,
+          siteUrl,
+        }),
       });
       await ctx.runMutation(api.newbieInvites.markInviteEmailOutcome, {
         inviteId: args.inviteId,

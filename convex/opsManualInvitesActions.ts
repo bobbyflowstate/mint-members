@@ -5,6 +5,7 @@ import { v } from "convex/values";
 import { Resend } from "resend";
 import { api } from "./_generated/api";
 import { requireOpsPassword } from "./lib/auth";
+import { renderDementhaEmail } from "./lib/emailTemplate";
 
 export const sendInviteEmail = action({
   args: {
@@ -48,6 +49,19 @@ export const sendInviteEmail = action({
         "See you at camp!",
         "— DeMentha Ops",
       ].join("\n"),
+      html: renderDementhaEmail({
+        preheader: "You've been confirmed for DeMentha — complete your registration and logistics.",
+        eyebrow: "Ops // Spot Confirmed",
+        heading: `Welcome to camp, ${invite.firstName}`,
+        paragraphs: [
+          "You've been manually confirmed for DeMentha Mint by the ops team.",
+          "Complete your registration and add your logistics details (Burning Man ticket, vehicle pass, arrival dates) using the link below.",
+        ],
+        ctaLabel: "Complete Registration",
+        ctaUrl: applyUrl,
+        note: "See you in the dust — DeMentha Ops",
+        siteUrl,
+      }),
     });
 
     if (error) {
