@@ -18,10 +18,10 @@ export function Hero({ content }: HeroProps) {
         <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/20 via-transparent to-amber-500/20" />
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[800px] bg-emerald-500/10 rounded-full blur-3xl" />
 
-        {/* Oversized DeMentha mint leaf bleeding off the top-right edge */}
+        {/* Oversized DeMentha mint leaf bleeding off the top-left edge, pointing inward */}
         <div
           aria-hidden="true"
-          className="absolute -right-28 -top-10 sm:-right-32 sm:-top-12 lg:-right-28 lg:-top-8 w-[340px] sm:w-[480px] lg:w-[620px] xl:w-[700px] -rotate-12 select-none opacity-25 sm:opacity-35 lg:opacity-45"
+          className="absolute -left-24 -top-6 sm:-left-28 sm:-top-8 lg:-left-24 lg:-top-6 xl:-left-20 w-[340px] sm:w-[480px] lg:w-[620px] xl:w-[700px] rotate-3 select-none opacity-25 sm:opacity-35 lg:opacity-45"
         >
           <Image
             src="/logo.png"
