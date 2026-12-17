@@ -54,10 +54,10 @@ function OdometerWheel({
 
   return (
     <span
-      className={`relative inline-block overflow-hidden rounded-lg sm:rounded-xl transition-shadow duration-700 ${
+      className={`relative inline-block overflow-hidden rounded-md sm:rounded-lg transition-shadow duration-700 ${
         isAccent && landed
-          ? "bg-gradient-to-b from-emerald-950/90 via-slate-900 to-emerald-950/90 ring-1 ring-emerald-400/50 shadow-[inset_0_2px_10px_rgba(16,185,129,0.22),0_0_24px_rgba(16,185,129,0.28)]"
-          : "bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 ring-1 ring-white/10 shadow-[inset_0_2px_8px_rgba(0,0,0,0.8)]"
+          ? "bg-gradient-to-b from-[#0d1c14] via-[#13221a] to-[#0b1711] ring-1 ring-[#4ed6a0]/50 shadow-[inset_0_2px_10px_rgba(78,214,160,0.2),0_0_22px_rgba(78,214,160,0.22)]"
+          : "bg-gradient-to-b from-[#0a0d0a] via-[#141a14] to-[#0a0d0a] ring-1 ring-[#d8e0cf]/12 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]"
       }`}
       style={{
         height: `${WHEEL_HEIGHT_EM}em`,
@@ -77,10 +77,10 @@ function OdometerWheel({
               key={index}
               className={`flex shrink-0 items-center justify-center leading-none ${
                 isAccent && isFinal
-                  ? "bg-gradient-to-b from-emerald-200 via-teal-200 to-amber-300 bg-clip-text text-transparent"
+                  ? "bg-gradient-to-b from-[#98f2cb] via-[#4ed6a0] to-[#d6a85c] bg-clip-text text-transparent"
                   : isAccent
-                    ? "text-emerald-200/80"
-                    : "text-white"
+                    ? "text-[#98f2cb]/75"
+                    : "text-[#f1f4ec]"
               }`}
               style={{ height: `${WHEEL_HEIGHT_EM}em` }}
             >
@@ -103,7 +103,7 @@ function OdometerWheel({
       {/* Subtle instrument glass specular highlight */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-[24%] h-[18%] bg-gradient-to-b from-white/[0.07] to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-[24%] h-[18%] bg-gradient-to-b from-[#edf0e8]/[0.06] to-transparent"
       />
     </span>
   );
@@ -157,22 +157,22 @@ export function AnimatedYear({ year }: AnimatedYearProps) {
       type="button"
       onClick={() => setReplayNonce((n) => n + 1)}
       title={`Burning Man ${year} — click to roll odometer`}
-      className="group relative inline-flex items-center justify-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 rounded-2xl"
+      className="group relative inline-flex items-center justify-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4ed6a0]/70 rounded-xl"
     >
       <span className="sr-only">{year}</span>
 
-      {/* Ambient mint-gold dashboard backlight */}
+      {/* Ambient mint-brass instrument backlight */}
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute -inset-x-8 -inset-y-3 rounded-full bg-gradient-to-r from-emerald-500/20 via-teal-400/15 to-amber-400/20 blur-2xl transition-opacity duration-700 ${
-          landed ? "opacity-100" : "opacity-55"
+        className={`pointer-events-none absolute -inset-x-6 -inset-y-2 rounded-full bg-gradient-to-r from-[#4ed6a0]/16 via-[#3d6b47]/12 to-[#d6a85c]/16 blur-2xl transition-opacity duration-700 ${
+          landed ? "opacity-100" : "opacity-50"
         }`}
       />
 
-      {/* Recessed RV dashboard odometer bezel */}
+      {/* Recessed matte gunmetal-olive RV odometer bezel */}
       <span
         aria-hidden="true"
-        className="relative inline-flex items-center gap-1.5 sm:gap-2 rounded-2xl bg-slate-950/90 p-2 sm:p-2.5 ring-1 ring-white/15 shadow-[inset_0_4px_14px_rgba(0,0,0,0.9),0_16px_40px_rgba(0,0,0,0.5)] font-display font-bold tabular-nums text-6xl sm:text-7xl md:text-8xl select-none"
+        className="relative inline-flex items-center gap-1.5 sm:gap-2 rounded-xl border border-[#d8e0cf]/16 bg-[#0b0e0b]/95 p-2 sm:p-2.5 shadow-[inset_0_4px_14px_rgba(0,0,0,0.92),0_16px_36px_rgba(0,0,0,0.55)] font-display font-bold tabular-nums text-6xl sm:text-7xl md:text-8xl select-none"
       >
         {wheels.map((w) => (
           <OdometerWheel

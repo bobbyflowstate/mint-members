@@ -31,30 +31,38 @@ export function Stats({ content }: StatsProps) {
   ];
 
   return (
-    <section className="py-16 sm:py-24">
+    <section className="border-t border-[#d8e0cf]/10 py-16 sm:py-24">
       <div className="mx-auto max-w-7xl px-6 lg:px-8">
         <div className="mx-auto max-w-2xl lg:max-w-none">
-          <div className="text-center">
-            <h2 className="font-display text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-              {content.year} Dates &amp; Details
-            </h2>
-            <p className="mt-4 text-lg leading-8 text-slate-300">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#4ed6a0]">
+                Logistics // {content.year}
+              </p>
+              <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#f1f4ec] sm:text-4xl">
+                {content.year} Dates &amp; Details
+              </h2>
+            </div>
+            <p className="max-w-md text-sm sm:text-base leading-6 text-[#9aa694]">
               Everything you need to know about joining {content.campName}
             </p>
           </div>
-          <dl className="mt-16 grid grid-cols-1 gap-4 overflow-hidden rounded-2xl text-center sm:grid-cols-2 lg:grid-cols-4">
-            {stats.map((stat) => (
+          <dl className="mt-12 grid grid-cols-1 divide-y divide-[#d8e0cf]/12 overflow-hidden rounded-lg border border-[#d8e0cf]/14 bg-[#161c16]/85 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+            {stats.map((stat, idx) => (
               <div
                 key={stat.label}
-                className="flex flex-col bg-white/5 backdrop-blur-sm p-8 ring-1 ring-white/10 rounded-xl"
+                className="flex flex-col justify-between p-7 sm:border-b sm:border-r sm:border-[#d8e0cf]/10 lg:border-b-0 lg:border-r-0"
               >
-                <dt className="text-xs font-mono uppercase tracking-wider leading-6 text-slate-400">
+                <dt className="font-mono text-[11px] uppercase tracking-[0.14em] leading-5 text-[#83907c]">
+                  <span className="mr-2 text-[#d4a359]/90">
+                    {String(idx + 1).padStart(2, "0")}
+                  </span>
                   {stat.label}
                 </dt>
-                <dd className="order-first font-display text-2xl font-semibold tracking-tight text-white">
+                <dd className="mt-4 font-display text-2xl font-semibold tracking-tight text-[#f1f4ec]">
                   {stat.value}
                 </dd>
-                <dd className="mt-2 text-xs text-slate-400">
+                <dd className="mt-3 text-xs leading-5 text-[#8e9b88]">
                   {stat.description}
                 </dd>
               </div>
