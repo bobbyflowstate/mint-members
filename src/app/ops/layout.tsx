@@ -48,7 +48,7 @@ function OpsSeasonHeaderControl() {
         onChange={(event) =>
           setSelectedSeasonId(event.target.value as Id<"seasons">)
         }
-        className="rounded-lg border border-white/15 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+        className="rounded-md border border-[#d8e0cf]/18 bg-[#171e17] px-2.5 py-1.5 font-mono text-xs font-medium text-[#edf0e8] focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
       >
         {seasons.map((season) => (
           <option key={season._id} value={season._id}>
@@ -101,17 +101,21 @@ function OpsShell({ children }: OpsLayoutProps) {
   return (
     <div className="min-h-screen">
       {/* Header */}
-      <header className="border-b border-white/10 bg-slate-900/50 backdrop-blur-sm sticky top-0 z-10">
+      <header className="border-b border-[#d8e0cf]/12 bg-[#0f140f]/85 backdrop-blur-sm sticky top-0 z-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-              <Link href="/" className="text-lg font-bold text-white">
+              <Link
+                href="/"
+                className="font-display text-lg font-semibold tracking-tight text-[#f1f4ec] hover:text-white transition-colors"
+              >
                 DeMentha
               </Link>
               <Link
                 href="/ops"
-                className="hidden sm:inline-flex text-sm font-medium text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded hover:bg-emerald-500/20 transition-colors"
+                className="hidden sm:inline-flex items-center gap-1.5 rounded-sm border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-300 hover:bg-emerald-500/25 transition-colors"
               >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 Ops
               </Link>
               <OpsSeasonHeaderControl />
@@ -124,8 +128,8 @@ function OpsShell({ children }: OpsLayoutProps) {
                   className={clsx(
                     "text-sm font-medium transition-colors whitespace-nowrap",
                     pathname === item.href
-                      ? "text-white"
-                      : "text-slate-400 hover:text-white"
+                      ? "text-[#f1f4ec]"
+                      : "text-slate-400 hover:text-[#f1f4ec]"
                   )}
                 >
                   {item.name}

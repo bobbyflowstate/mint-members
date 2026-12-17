@@ -36,7 +36,7 @@ export function Stats({ content }: StatsProps) {
         <div className="mx-auto max-w-2xl lg:max-w-none">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="font-mono text-xs sm:text-sm font-medium uppercase tracking-[0.14em] text-[#4ed6a0]">
+              <p className="font-mono text-xs sm:text-sm font-medium uppercase tracking-[0.14em] text-[#59be5c]">
                 Logistics // {content.year}
               </p>
               <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#f1f4ec] sm:text-4xl">

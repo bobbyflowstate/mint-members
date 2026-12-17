@@ -92,12 +92,12 @@ function SectionBlock({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-[2rem] border border-white/10 bg-white/5 px-6 py-8 shadow-[0_20px_80px_rgba(2,6,23,0.35)] backdrop-blur-sm sm:px-10 sm:py-12">
+    <section className="rounded-lg border border-[#d8e0cf]/14 bg-[#161c16]/85 px-6 py-8 sm:px-10 sm:py-12">
       <div className="max-w-3xl">
-        <p className="text-sm font-semibold uppercase tracking-[0.28em] text-emerald-300/80">
+        <p className="font-mono text-xs sm:text-sm font-medium uppercase tracking-[0.14em] text-emerald-400">
           {eyebrow}
         </p>
-        <h2 className="mt-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+        <h2 className="mt-3 font-display text-3xl font-semibold tracking-tight text-[#f1f4ec] sm:text-4xl">
           {title}
         </h2>
         {intro ? (
@@ -126,19 +126,19 @@ function BodyContent({ content }: { content: string | string[] }) {
 export default function CulturePage() {
   return (
     <main className="relative min-h-screen overflow-hidden">
-      <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.22),_transparent_36%),radial-gradient(circle_at_bottom_right,_rgba(245,158,11,0.16),_transparent_28%),linear-gradient(180deg,_#020617_0%,_#0f172a_50%,_#111827_100%)]" />
-
       <div className="mx-auto flex max-w-5xl flex-col gap-8 px-6 py-10 sm:px-8 sm:py-14 lg:py-20">
-        <section className="relative overflow-hidden rounded-[2rem] border border-emerald-400/20 bg-slate-950/70 px-6 py-10 shadow-[0_24px_120px_rgba(6,78,59,0.22)] backdrop-blur sm:px-10 sm:py-14">
-          <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.2),_transparent_35%),radial-gradient(circle_at_bottom_right,_rgba(245,158,11,0.14),_transparent_30%)]" />
-          <div className="flex flex-wrap items-center gap-3 text-sm text-slate-300">
-            <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-emerald-200">
+        <section className="relative overflow-hidden rounded-lg border border-[#d8e0cf]/16 bg-[#141a14]/90 px-6 py-10 sm:px-10 sm:py-14">
+          <div className="flex flex-wrap items-center gap-3 font-mono text-xs sm:text-sm text-slate-400">
+            <span className="inline-flex items-center gap-2 rounded-sm border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 font-medium uppercase tracking-[0.14em] text-emerald-200">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               DeMentha Member Guide
             </span>
-            <span className="text-slate-500">/</span>
-            <span>Culture, commitments, and expectations</span>
+            <span className="text-slate-600">//</span>
+            <span className="uppercase tracking-[0.12em]">
+              Culture, commitments, and expectations
+            </span>
           </div>
-          <h1 className="mt-6 max-w-3xl text-4xl font-semibold tracking-tight text-white sm:text-6xl">
+          <h1 className="mt-6 max-w-3xl font-display text-4xl font-semibold tracking-tight text-[#f1f4ec] sm:text-6xl">
             DeMentha Culture & Commitments
           </h1>
           <p className="mt-6 max-w-3xl text-lg leading-8 text-slate-300">
@@ -159,13 +159,13 @@ export default function CulturePage() {
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
               href="/apply"
-              className="rounded-lg bg-emerald-500 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-400"
+              className="rounded-md bg-emerald-500 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-400"
             >
               Apply to Join Camp
             </Link>
             <Link
               href="/"
-              className="rounded-lg border border-white/10 bg-white/5 px-5 py-3 text-sm font-semibold text-slate-200 transition-colors hover:border-white/20 hover:bg-white/10"
+              className="rounded-md border border-[#d8e0cf]/18 bg-[#182018]/75 px-5 py-3 text-sm font-medium text-slate-200 transition-colors hover:border-[#d8e0cf]/35 hover:bg-[#1f291f] hover:text-white"
             >
               Return to Home
             </Link>
@@ -173,27 +173,32 @@ export default function CulturePage() {
         </section>
 
         <SectionBlock
-          eyebrow="Culture"
+          eyebrow="01 // Culture"
           title="What we expect from every DeMenthian"
           intro="The camp works when the mission, the music, and the operations all reinforce each other. These commitments define the baseline."
         >
           <div className="grid gap-4 sm:gap-5">
-            {culturePrinciples.map((section) => (
+            {culturePrinciples.map((section, idx) => (
               <article
                 key={section.title}
-                className="rounded-[1.5rem] border border-white/8 bg-slate-950/45 px-5 py-6 sm:px-7"
+                className="rounded-lg border border-[#d8e0cf]/12 bg-[#101510]/70 px-5 py-6 sm:px-7"
               >
-                <h3 className="text-xl font-semibold text-white">
-                  {section.title}
-                </h3>
+                <div className="flex items-baseline gap-3">
+                  <span className="font-mono text-xs font-medium tracking-[0.14em] text-amber-400">
+                    {String(idx + 1).padStart(2, "0")}
+                  </span>
+                  <h3 className="font-display text-xl font-semibold text-[#f1f4ec]">
+                    {section.title}
+                  </h3>
+                </div>
                 <p className="mt-3 text-base leading-8 text-slate-300">
                   {section.body}
                 </p>
               </article>
             ))}
           </div>
-          <div className="mt-8 rounded-[1.5rem] border border-amber-400/20 bg-amber-400/6 px-5 py-6 sm:px-7">
-            <h3 className="text-xl font-semibold text-white">
+          <div className="mt-8 rounded-lg border border-amber-400/25 bg-amber-400/[0.06] px-5 py-6 sm:px-7">
+            <h3 className="font-display text-xl font-semibold text-[#f1f4ec]">
               Nonprofit & Volunteer Participation Statement
             </h3>
             <p className="mt-3 text-base leading-8 text-slate-300">
@@ -210,14 +215,14 @@ export default function CulturePage() {
         </SectionBlock>
 
         <SectionBlock
-          eyebrow="Operations"
+          eyebrow="02 // Operations"
           title="DeMentha Camp Expectations"
           intro="Think of this as the how-to guide for being a successful DeMenthian. These are the practical, non-negotiable actions that keep the machine running and the party going."
         >
           <div className="space-y-8">
             {expectationSections.map((section) => (
               <article key={section.title} className="max-w-3xl">
-                <h3 className="text-2xl font-semibold text-white">
+                <h3 className="font-display text-2xl font-semibold text-[#f1f4ec]">
                   {section.title}
                 </h3>
                 <div className="mt-4">
@@ -229,14 +234,14 @@ export default function CulturePage() {
         </SectionBlock>
 
         <SectionBlock
-          eyebrow="Sponsorship"
+          eyebrow="03 // Sponsorship"
           title="Sponsorship at DeMentha"
           intro="Sponsorship protects culture by turning invitations into real preparation, honest expectations, and active integration."
         >
           <div className="space-y-8">
             {sponsorshipSections.map((section) => (
               <article key={section.title} className="max-w-3xl">
-                <h3 className="text-2xl font-semibold text-white">
+                <h3 className="font-display text-2xl font-semibold text-[#f1f4ec]">
                   {section.title}
                 </h3>
                 <div className="mt-4">

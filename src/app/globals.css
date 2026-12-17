@@ -2,8 +2,44 @@
 
 :root {
   color-scheme: dark;
-  --background: #0a0a0a;
-  --foreground: #ededed;
+  accent-color: #339936;
+  --background: #0f140f;
+  --foreground: #edf0e8;
+}
+
+@theme {
+  /* Matte military-olive neutral scale (replaces cold blue-slate site-wide) */
+  --color-slate-50: #f3f5ef;
+  --color-slate-100: #e5eae0;
+  --color-slate-200: #ced5c6;
+  --color-slate-300: #b2bca9;
+  --color-slate-400: #909d87;
+  --color-slate-500: #6d7966;
+  --color-slate-600: #4c5646;
+  --color-slate-700: #313a2d;
+  --color-slate-800: #1d241c;
+  --color-slate-900: #141a13;
+  --color-slate-950: #0c100c;
+
+  /* True DeMentha leaf-green accent scale anchored on logo.png (#339936) */
+  --color-emerald-50: #eff9ef;
+  --color-emerald-100: #d9f2d9;
+  --color-emerald-200: #b3e3b4;
+  --color-emerald-300: #82d184;
+  --color-emerald-400: #4db850;
+  --color-emerald-500: #339936;
+  --color-emerald-600: #2b842e;
+  --color-emerald-700: #226b25;
+  --color-emerald-800: #1a541d;
+  --color-emerald-900: #133f16;
+  --color-emerald-950: #0a220c;
+
+  /* Warm desert-brass amber accents */
+  --color-amber-200: #f3dfb5;
+  --color-amber-300: #ebd09b;
+  --color-amber-400: #e0b36a;
+  --color-amber-500: #cf9c4c;
+  --color-amber-600: #b38033;
 }
 
 @theme inline {
@@ -21,7 +57,8 @@
     font-family: var(--font-sans);
   }
 
-  h1 {
+  h1,
+  h2 {
     font-family: var(--font-display);
   }
 }
@@ -50,17 +87,21 @@
 
 .training-cta {
   width: 100%;
-  border-radius: 1rem;
-  background: #4ed6a0;
-  color: #0c2a20;
+  border-radius: 0.75rem;
+  background: #339936;
+  color: #f4f7f1;
   padding: 1rem 1.25rem;
-  font-weight: 800;
+  font-weight: 700;
   cursor: pointer;
 }
 
+.training-cta:hover:not(:disabled) {
+  background: #3ead41;
+}
+
 .training-cta:disabled {
-  background: #252822;
-  color: #71756a;
+  background: #222921;
+  color: #717c6c;
   cursor: default;
 }
 

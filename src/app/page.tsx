@@ -32,12 +32,12 @@ export default function Home() {
   const content = getLandingContent(config as AppConfig);
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-[#111611] via-[#141a13] to-[#0e120e] text-[#edf0e8]">
+    <main className="min-h-screen text-[#edf0e8]">
       {/* Minimal field-spec top strip */}
       <header className="border-b border-[#d8e0cf]/12 bg-[#0f140f]/80 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-3 lg:px-8 font-mono text-[11px] uppercase tracking-[0.16em] text-[#8a9682]">
           <span className="inline-flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#4ed6a0]" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#59be5c]" />
             <span className="text-[#cfd7c7]">{content.campName}</span>
             <span className="hidden sm:inline text-[#5c6756]">//</span>
             <span className="hidden sm:inline">Camp Portal</span>
@@ -50,7 +50,7 @@ export default function Home() {
 
       <Hero content={content} />
       <Stats content={content} />
-      <Expectations content={content} variant="field" />
+      <Expectations content={content} />
 
       {/* Footer */}
       <footer className="border-t border-[#d8e0cf]/12 py-10">

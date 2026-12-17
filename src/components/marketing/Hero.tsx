@@ -27,7 +27,7 @@ export function Hero({ content }: HeroProps) {
               "radial-gradient(ellipse 80% 70% at 50% 35%, black 35%, transparent 100%)",
           }}
         />
-        <div className="absolute -top-32 left-1/4 w-[620px] h-[620px] bg-[#4ed6a0]/[0.07] rounded-full blur-3xl" />
+        <div className="absolute -top-32 left-1/4 w-[620px] h-[620px] bg-[#339936]/[0.09] rounded-full blur-3xl" />
         <div className="absolute top-1/4 -right-24 w-[520px] h-[520px] bg-[#c99b52]/[0.08] rounded-full blur-3xl" />
       </div>
 
@@ -51,10 +51,10 @@ export function Hero({ content }: HeroProps) {
 
             {/* Minimal utilitarian season spec tag */}
             <div className="mb-6 sm:mb-7 flex justify-center lg:justify-start">
-              <div className="relative inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-sm border border-[#4ed6a0]/30 bg-[#172018]/90 px-3.5 py-1.5 font-mono text-[11px] sm:text-xs leading-5 text-[#9fb196]">
+              <div className="relative inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 rounded-sm border border-[#59be5c]/35 bg-[#172018]/90 px-3.5 py-1.5 font-mono text-[11px] sm:text-xs leading-5 text-[#9fb196]">
                 <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#4ed6a0] shadow-[0_0_8px_rgba(78,214,160,0.9)]" />
-                  <span className="font-semibold uppercase tracking-[0.14em] text-[#dff2e6]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#59be5c] shadow-[0_0_8px_rgba(89,190,92,0.9)]" />
+                  <span className="font-semibold uppercase tracking-[0.14em] text-[#e5f5e5]">
                     {content.year} Season
                   </span>
                 </span>
@@ -83,12 +83,12 @@ export function Hero({ content }: HeroProps) {
               {content.heroSubtitle}
             </p>
 
-            {/* Utilitarian CTA controls */}
+            {/* Utilitarian CTA controls anchored on exact DeMentha logo green (#339936) */}
             <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5 lg:justify-start">
               <Unauthenticated>
                 <Link
                   href="/profile"
-                  className="rounded-md bg-[#4ed6a0] px-6 py-3 text-sm font-semibold tracking-tight text-[#0d1610] shadow-[0_1px_0_rgba(255,255,255,0.25)_inset,0_10px_28px_rgba(78,214,160,0.2)] hover:bg-[#62e0ae] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4ed6a0] transition-all"
+                  className="rounded-md bg-[#339936] px-6 py-3 text-sm font-semibold tracking-tight text-white shadow-[0_1px_0_rgba(255,255,255,0.18)_inset,0_10px_28px_rgba(51,153,54,0.3)] hover:bg-[#3ead41] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#59be5c] transition-all"
                 >
                   Member Sign In
                 </Link>
@@ -96,13 +96,13 @@ export function Hero({ content }: HeroProps) {
               <Authenticated>
                 <Link
                   href="/profile"
-                  className="rounded-md bg-[#4ed6a0] px-6 py-3 text-sm font-semibold tracking-tight text-[#0d1610] shadow-[0_1px_0_rgba(255,255,255,0.25)_inset,0_10px_28px_rgba(78,214,160,0.2)] hover:bg-[#62e0ae] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4ed6a0] transition-all"
+                  className="rounded-md bg-[#339936] px-6 py-3 text-sm font-semibold tracking-tight text-white shadow-[0_1px_0_rgba(255,255,255,0.18)_inset,0_10px_28px_rgba(51,153,54,0.3)] hover:bg-[#3ead41] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#59be5c] transition-all"
                 >
                   My Profile
                 </Link>
               </Authenticated>
               <AuthLoading>
-                <span className="rounded-md bg-[#4ed6a0]/40 px-6 py-3 text-sm font-semibold text-[#edf0e8]/70">
+                <span className="rounded-md bg-[#339936]/50 px-6 py-3 text-sm font-semibold text-white/75">
                   Member Sign In
                 </span>
               </AuthLoading>
@@ -119,7 +119,7 @@ export function Hero({ content }: HeroProps) {
           <div className="relative hidden lg:flex lg:col-span-5 items-center justify-start">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -inset-10 rounded-full bg-gradient-to-tr from-[#4ed6a0]/15 via-[#3d6b47]/15 to-[#d4a359]/12 blur-3xl"
+              className="pointer-events-none absolute -inset-10 rounded-full bg-gradient-to-tr from-[#339936]/20 via-[#3d6b47]/14 to-[#d4a359]/10 blur-3xl"
             />
             <div className="relative w-[500px] xl:w-[580px] max-w-none -mr-24 xl:-mr-36 -rotate-6 select-none transition-transform duration-500 hover:-rotate-3">
               <Image

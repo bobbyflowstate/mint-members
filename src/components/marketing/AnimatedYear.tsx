@@ -133,7 +133,7 @@ export function AnimatedYear({ year }: AnimatedYearProps) {
       type="button"
       onClick={() => setReplayNonce((n) => n + 1)}
       title={`Burning Man ${year} — click to roll odometer`}
-      className="group relative inline-flex items-center justify-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4ed6a0]/70 rounded"
+      className="group relative inline-flex items-center justify-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#59be5c]/70 rounded"
     >
       <span className="sr-only">{year}</span>
 

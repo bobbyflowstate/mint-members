@@ -63,7 +63,7 @@ export default function RootLayout({
       lang="en"
       className={`${chakraPetch.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
     >
-      <body className="font-sans antialiased min-h-screen bg-gradient-to-b from-slate-900 to-slate-800">
+      <body className="font-sans antialiased min-h-screen bg-gradient-to-b from-[#111611] via-[#141a13] to-[#0d110d] text-[#edf0e8]">
         <Providers>{children}</Providers>
       </body>
     </html>
