@@ -278,11 +278,72 @@ export default function OpsSeasonsPage() {
     setBackfillError(null);
     setIsBackfilling(true);
     try {
-      const result = (await runBootstrapBackfill({
-        opsPassword,
-        dryRun,
-      })) as BackfillReport;
-      setBackfillReport(result);
+      if (dryRun) {
+        const result = (await runBootstrapBackfill({
+          opsPassword,
+          dryRun: true,
+        })) as BackfillReport;
+        setBackfillReport(result);
+        return;
+      }
+
+      const MAX_BATCHES = 100;
+      let accumulated: BackfillReport | null = null;
+
+      for (let batch = 0; batch < MAX_BATCHES; batch++) {
+        const result = (await runBootstrapBackfill({
+          opsPassword,
+          dryRun: false,
+        })) as BackfillReport;
+
+        if (!accumulated) {
+          accumulated = {
+            ...result,
+            tables: Object.fromEntries(
+              Object.entries(result.tables).map(([name, stat]) => [
+                name,
+                { ...stat },
+              ])
+            ),
+            event_logs: { ...result.event_logs },
+          };
+        } else {
+          const prevReport: BackfillReport = accumulated;
+          accumulated = {
+            ...prevReport,
+            createdSeason: prevReport.createdSeason || result.createdSeason,
+            tables: Object.fromEntries(
+              Object.entries(result.tables).map(([name, stat]) => {
+                const prev = prevReport.tables[name];
+                return [
+                  name,
+                  {
+                    total: stat.total,
+                    missingSeasonId:
+                      (prev?.missingSeasonId ?? 0) + stat.missingSeasonId,
+                    patched: (prev?.patched ?? 0) + stat.patched,
+                  },
+                ];
+              })
+            ),
+            event_logs: {
+              total: prevReport.event_logs.patched + result.event_logs.total,
+              missingSeasonId:
+                prevReport.event_logs.patched +
+                result.event_logs.missingSeasonId,
+              patched:
+                prevReport.event_logs.patched + result.event_logs.patched,
+              hasMore: result.event_logs.hasMore,
+            },
+          };
+        }
+
+        setBackfillReport(accumulated);
+
+        if (!result.event_logs.hasMore) {
+          break;
+        }
+      }
     } catch (error) {
       setBackfillError(
         error instanceof Error ? error.message : "Failed to run backfill"
@@ -563,16 +624,25 @@ export default function OpsSeasonsPage() {
               <div className="rounded bg-white/5 px-3 py-2 flex items-center justify-between">
                 <span className="font-mono text-slate-300">event_logs</span>
                 <span className="text-slate-400">
-                  {backfillReport.event_logs.missingSeasonId} missing /{" "}
-                  {backfillReport.event_logs.patched} patched (
-                  {backfillReport.event_logs.total} total)
+                  {backfillReport.dryRun
+                    ? `${
+                        backfillReport.event_logs.missingSeasonId > 500
+                          ? "500+"
+                          : backfillReport.event_logs.missingSeasonId
+                      } missing / 0 patched`
+                    : `${backfillReport.event_logs.patched} patched (${
+                        backfillReport.event_logs.hasMore
+                          ? "more remaining"
+                          : "0 remaining"
+                      })`}
                 </span>
               </div>
             </div>
             {backfillReport.event_logs.hasMore && (
               <p className="text-amber-300">
-                More event_logs remain — click &ldquo;Run Backfill&rdquo; again to finish
-                the next batch.
+                {isBackfilling
+                  ? "Backfilling remaining event_logs batches..."
+                  : "More event_logs remain — click \u201cRun Backfill\u201d again to continue."}
               </p>
             )}
           </div>
