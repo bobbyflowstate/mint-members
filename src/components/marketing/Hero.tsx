@@ -12,7 +12,7 @@ interface HeroProps {
 
 export function Hero({ content }: HeroProps) {
   return (
-    <section className="relative overflow-hidden py-16 sm:py-24 lg:py-28">
+    <section className="relative overflow-hidden py-10 sm:py-20 lg:py-28">
       {/* Ambient background glow */}
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/15 via-transparent to-amber-500/15" />
@@ -26,27 +26,31 @@ export function Hero({ content }: HeroProps) {
           {/* Left column: season badge, headline, split-flap 2027, CTAs */}
           <div className="text-center lg:col-span-7 lg:text-left">
             {/* Compact vibrant leaf on mobile/tablet */}
-            <div className="mb-6 flex justify-center lg:hidden">
+            <div className="mb-5 flex justify-center lg:hidden">
               <Image
                 src="/logo.png"
                 alt={`${content.campName} logo`}
                 width={2794}
                 height={1923}
                 priority
-                sizes="220px"
-                className="w-48 sm:w-56 h-auto -rotate-3 drop-shadow-[0_14px_36px_rgba(16,185,129,0.32)]"
+                sizes="(min-width: 640px) 240px, 200px"
+                className="w-48 sm:w-60 h-auto -rotate-3 drop-shadow-[0_14px_36px_rgba(16,185,129,0.32)]"
               />
             </div>
 
             {/* Season pill */}
-            <div className="mb-7 flex justify-center lg:justify-start">
-              <div className="relative inline-flex items-center gap-2 rounded-full bg-emerald-500/10 px-4 py-1.5 text-sm leading-6 text-emerald-300 ring-1 ring-emerald-400/35 backdrop-blur-sm">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
-                <span className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-200">
-                  {content.year} Season
+            <div className="mb-6 sm:mb-7 flex justify-center lg:justify-start">
+              <div className="relative inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-full bg-emerald-500/10 px-3.5 py-1.5 text-xs sm:text-sm leading-5 sm:leading-6 text-emerald-300 ring-1 ring-emerald-400/35 backdrop-blur-sm">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
+                  <span className="font-mono text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-emerald-200">
+                    {content.year} Season
+                  </span>
                 </span>
                 <span className="text-slate-500">•</span>
-                <span className="text-slate-300">{content.burningManDates}</span>
+                <span className="text-slate-300 whitespace-nowrap">
+                  {content.burningManDates}
+                </span>
               </div>
             </div>
 
