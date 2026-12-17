@@ -67,7 +67,9 @@ export default function ApplyPage() {
             </h1>
             <p className="mt-4 text-lg text-slate-300">
               Complete the form below to reserve your spot at {content.campName}.
-              The reservation fee is {content.reservationFeeFormatted} (Non Refundable).
+              {content.hasReservationFee
+                ? ` The reservation fee is ${content.reservationFeeFormatted} (Non Refundable).`
+                : ""}
             </p>
           </div>
           

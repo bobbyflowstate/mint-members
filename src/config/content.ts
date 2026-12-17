@@ -47,9 +47,11 @@ export interface LandingContent {
   // Dues/fees
   reservationFeeCents: number;
   reservationFeeFormatted: string;
+  hasReservationFee: boolean;
   
   // Expectations copy
   expectations: {
+    icon: "fee" | "whatsapp" | "departure";
     title: string;
     description: string;
   }[];
@@ -99,8 +101,33 @@ function formatCurrency(cents: number): string {
  */
 export function getLandingContent(config: AppConfig): LandingContent {
   const reservationFeeCents = parseInt(config.reservationFeeCents, 10);
+  const hasReservationFee =
+    Number.isFinite(reservationFeeCents) && reservationFeeCents > 0;
   const year = config.year || "2025";
   
+  const expectations: LandingContent["expectations"] = [
+    ...(hasReservationFee
+      ? [
+          {
+            icon: "fee" as const,
+            title: "Non Refundable Reservation Fee",
+            description: `A ${formatCurrency(reservationFeeCents)} reservation fee is required to secure your spot. This is Non Refundable and goes toward camp infrastructure.`,
+          },
+        ]
+      : []),
+    {
+      icon: "whatsapp",
+      title: "WhatsApp Required",
+      description:
+        "All camp communication happens via WhatsApp. You must have WhatsApp installed and provide a valid phone number.",
+    },
+    {
+      icon: "departure",
+      title: "Departure Commitment",
+      description: `Members are expected to stay through ${formatDate(config.departureCutoff)}. Early departure requests require ops approval.`,
+    },
+  ];
+
   return {
     campName: config.campName,
     year,
@@ -130,22 +157,10 @@ export function getLandingContent(config: AppConfig): LandingContent {
     // Fees
     reservationFeeCents,
     reservationFeeFormatted: formatCurrency(reservationFeeCents),
+    hasReservationFee,
     
     // Expectations for members
-    expectations: [
-      {
-        title: "Non Refundable Reservation Fee",
-        description: `A ${formatCurrency(reservationFeeCents)} reservation fee is required to secure your spot. This is Non Refundable and goes toward camp infrastructure.`,
-      },
-      {
-        title: "WhatsApp Required",
-        description: "All camp communication happens via WhatsApp. You must have WhatsApp installed and provide a valid phone number.",
-      },
-      {
-        title: "Departure Commitment",
-        description: `Members are expected to stay through ${formatDate(config.departureCutoff)}. Early departure requests require ops approval.`,
-      },
-    ],
+    expectations,
   };
 }
 

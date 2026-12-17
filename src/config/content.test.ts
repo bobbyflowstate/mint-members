@@ -320,6 +320,24 @@ describe("Expectations array", () => {
       (e) => e.title === "Non Refundable Reservation Fee"
     );
     expect(feeExpectation?.description).toContain("$500");
+    expect(content.hasReservationFee).toBe(true);
+  });
+
+  it("should omit the reservation fee expectation when fee is $0", () => {
+    const config = createConfig({ reservationFeeCents: "0" });
+    const content = getLandingContent(config);
+
+    expect(content.hasReservationFee).toBe(false);
+    expect(content.expectations).toHaveLength(2);
+    expect(
+      content.expectations.find(
+        (e) => e.title === "Non Refundable Reservation Fee"
+      )
+    ).toBeUndefined();
+    expect(content.expectations.map((e) => e.icon)).toEqual([
+      "whatsapp",
+      "departure",
+    ]);
   });
 });
 

@@ -136,32 +136,52 @@ export function Hero({ content }: HeroProps) {
         </div>
 
         {/* Unified hairline field-spec strip */}
-        <div className="mt-16 lg:mt-20 grid grid-cols-1 divide-y divide-[#d8e0cf]/12 rounded-lg border border-[#d8e0cf]/14 bg-[#161c16]/85 backdrop-blur-sm sm:grid-cols-3 sm:divide-y-0 sm:divide-x">
-          <div className="flex flex-col justify-start p-6 sm:px-7">
-            <p className="font-mono text-xs sm:text-[13px] font-medium uppercase tracking-[0.12em] text-[#a5b39e]">
-              <span className="text-[#e0b36a] mr-2">01</span>Reservation Fee
-            </p>
-            <p className="mt-2.5 font-display text-2xl sm:text-3xl font-semibold text-[#f1f4ec]">
-              {content.reservationFeeFormatted}
-            </p>
-          </div>
-          <div className="flex flex-col justify-start p-6 sm:px-7">
-            <p className="font-mono text-xs sm:text-[13px] font-medium uppercase tracking-[0.12em] text-[#a5b39e]">
-              <span className="text-[#e0b36a] mr-2">02</span>Camp Dates
-            </p>
-            <p className="mt-2.5 font-display text-xl sm:text-2xl font-semibold text-[#f1f4ec] text-balance">
-              {content.campDates}
-            </p>
-          </div>
-          <div className="flex flex-col justify-start p-6 sm:px-7">
-            <p className="font-mono text-xs sm:text-[13px] font-medium uppercase tracking-[0.12em] text-[#a5b39e]">
-              <span className="text-[#e0b36a] mr-2">03</span>Location
-            </p>
-            <p className="mt-2.5 font-display text-2xl sm:text-3xl font-semibold text-[#f1f4ec]">
-              Black Rock City
-            </p>
-          </div>
-        </div>
+        {(() => {
+          const specs = [
+            ...(content.hasReservationFee
+              ? [
+                  {
+                    label: "Reservation Fee",
+                    value: content.reservationFeeFormatted,
+                    valueClass: "text-2xl sm:text-3xl",
+                  },
+                ]
+              : []),
+            {
+              label: "Camp Dates",
+              value: content.campDates,
+              valueClass: "text-xl sm:text-2xl text-balance",
+            },
+            {
+              label: "Location",
+              value: "Black Rock City",
+              valueClass: "text-2xl sm:text-3xl",
+            },
+          ];
+          return (
+            <div
+              className={`mt-16 lg:mt-20 grid grid-cols-1 divide-y divide-[#d8e0cf]/12 rounded-lg border border-[#d8e0cf]/14 bg-[#161c16]/85 backdrop-blur-sm ${
+                specs.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"
+              } sm:divide-y-0 sm:divide-x`}
+            >
+              {specs.map((spec, idx) => (
+                <div key={spec.label} className="flex flex-col justify-start p-6 sm:px-7">
+                  <p className="font-mono text-xs sm:text-[13px] font-medium uppercase tracking-[0.12em] text-[#a5b39e]">
+                    <span className="text-[#e0b36a] mr-2">
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                    {spec.label}
+                  </p>
+                  <p
+                    className={`mt-2.5 font-display font-semibold text-[#f1f4ec] ${spec.valueClass}`}
+                  >
+                    {spec.value}
+                  </p>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
       </div>
     </section>
   );

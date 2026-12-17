@@ -23,12 +23,18 @@ export function Stats({ content }: StatsProps) {
       value: content.departureCutoffFormatted,
       description: "Stay through the burn and teardown",
     },
-    {
-      label: "Non Refundable Registration Fee",
-      value: content.reservationFeeFormatted,
-      description: "Secures your spot",
-    },
+    ...(content.hasReservationFee
+      ? [
+          {
+            label: "Non Refundable Registration Fee",
+            value: content.reservationFeeFormatted,
+            description: "Secures your spot",
+          },
+        ]
+      : []),
   ];
+
+  const desktopCols = stats.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4";
 
   return (
     <section className="border-t border-[#d8e0cf]/10 py-16 sm:py-24">
@@ -47,7 +53,7 @@ export function Stats({ content }: StatsProps) {
               Everything you need to know about joining {content.campName}
             </p>
           </div>
-          <dl className="mt-12 grid grid-cols-1 divide-y divide-[#d8e0cf]/12 overflow-hidden rounded-lg border border-[#d8e0cf]/14 bg-[#161c16]/85 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+          <dl className={`mt-12 grid grid-cols-1 divide-y divide-[#d8e0cf]/12 overflow-hidden rounded-lg border border-[#d8e0cf]/14 bg-[#161c16]/85 sm:grid-cols-2 sm:divide-y-0 ${desktopCols} lg:divide-x`}>
             {stats.map((stat, idx) => (
               <div
                 key={stat.label}
