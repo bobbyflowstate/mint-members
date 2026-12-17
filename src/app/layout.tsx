@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Anybody, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 
-const bricolageGrotesque = Bricolage_Grotesque({
-  variable: "--font-bricolage",
+const anybody = Anybody({
+  variable: "--font-anybody",
   subsets: ["latin"],
   display: "swap",
 });
@@ -60,7 +60,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${bricolageGrotesque.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
+      className={`${anybody.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
     >
       <body className="font-sans antialiased min-h-screen bg-gradient-to-b from-slate-900 to-slate-800">
         <Providers>{children}</Providers>
