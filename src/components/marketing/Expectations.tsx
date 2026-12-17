@@ -42,14 +42,14 @@ export function Expectations({
           {showHeader && (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-[#4ed6a0]">
+                <h2 className="font-mono text-xs sm:text-sm font-medium uppercase tracking-[0.14em] text-[#4ed6a0]">
                   Standards // Before You Apply
                 </h2>
                 <p className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#f1f4ec] sm:text-4xl">
                   What We Expect From Members
                 </p>
               </div>
-              <p className="max-w-md text-sm sm:text-base leading-6 text-[#9aa694]">
+              <p className="max-w-md text-sm sm:text-base leading-6 text-[#a4b09d]">
                 Being part of {content.campName} means being part of a coordinated
                 community. Here&apos;s what you should know before applying.
               </p>
@@ -68,7 +68,7 @@ export function Expectations({
                     <div className="flex h-9 w-9 items-center justify-center rounded-md border border-[#4ed6a0]/25 bg-[#4ed6a0]/10 text-[#4ed6a0]">
                       {icons[index]}
                     </div>
-                    <span className="font-mono text-[11px] tracking-[0.16em] text-[#d4a359]/85">
+                    <span className="font-mono text-xs sm:text-[13px] font-medium tracking-[0.14em] text-[#e0b36a]">
                       {String(index + 1).padStart(2, "0")}
                     </span>
                   </div>

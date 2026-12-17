@@ -36,14 +36,14 @@ export function Stats({ content }: StatsProps) {
         <div className="mx-auto max-w-2xl lg:max-w-none">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#4ed6a0]">
+              <p className="font-mono text-xs sm:text-sm font-medium uppercase tracking-[0.14em] text-[#4ed6a0]">
                 Logistics // {content.year}
               </p>
               <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#f1f4ec] sm:text-4xl">
                 {content.year} Dates &amp; Details
               </h2>
             </div>
-            <p className="max-w-md text-sm sm:text-base leading-6 text-[#9aa694]">
+            <p className="max-w-md text-sm sm:text-base leading-6 text-[#a4b09d]">
               Everything you need to know about joining {content.campName}
             </p>
           </div>
@@ -51,18 +51,18 @@ export function Stats({ content }: StatsProps) {
             {stats.map((stat, idx) => (
               <div
                 key={stat.label}
-                className="flex flex-col justify-between p-7 sm:border-b sm:border-r sm:border-[#d8e0cf]/10 lg:border-b-0 lg:border-r-0"
+                className="flex flex-col justify-start p-7 sm:border-b sm:border-r sm:border-[#d8e0cf]/10 lg:border-b-0 lg:border-r-0"
               >
-                <dt className="font-mono text-[11px] uppercase tracking-[0.14em] leading-5 text-[#83907c]">
-                  <span className="mr-2 text-[#d4a359]/90">
+                <dt className="font-mono text-xs sm:text-[13px] font-medium uppercase tracking-[0.11em] leading-5 text-[#a5b39e]">
+                  <span className="mr-2 text-[#e0b36a]">
                     {String(idx + 1).padStart(2, "0")}
                   </span>
                   {stat.label}
                 </dt>
-                <dd className="mt-4 font-display text-2xl font-semibold tracking-tight text-[#f1f4ec]">
+                <dd className="mt-3.5 font-display text-2xl font-semibold tracking-tight text-[#f1f4ec]">
                   {stat.value}
                 </dd>
-                <dd className="mt-3 text-xs leading-5 text-[#8e9b88]">
+                <dd className="mt-2.5 text-sm leading-5 text-[#94a18e]">
                   {stat.description}
                 </dd>
               </div>
