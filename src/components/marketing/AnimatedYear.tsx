@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { CSSProperties, useEffect, useMemo, useState } from "react";
 
 interface AnimatedYearProps {
   year: string;
@@ -12,10 +12,9 @@ interface OdometerWheelProps {
   targetDigit: string;
   steps: number;
   durationMs: number;
-  delayMs: number;
   isAccent: boolean;
-  rolled: boolean;
   landed: boolean;
+  replayNonce: number;
 }
 
 function buildDigitStrip(targetDigit: string, steps: number): string[] {
@@ -37,16 +36,21 @@ function OdometerWheel({
   targetDigit,
   steps,
   durationMs,
-  delayMs,
   isAccent,
-  rolled,
   landed,
+  replayNonce,
 }: OdometerWheelProps) {
   const strip = useMemo(
     () => buildDigitStrip(targetDigit, steps),
     [targetDigit, steps]
   );
   const finalOffsetEm = (strip.length - 1) * WHEEL_HEIGHT_EM;
+
+  const stripStyle = {
+    "--odometer-end": `-${finalOffsetEm}em`,
+    animationDuration: `${durationMs}ms`,
+    animationDelay: "-60ms",
+  } as CSSProperties;
 
   return (
     <span
@@ -60,18 +64,11 @@ function OdometerWheel({
         width: "0.94em",
       }}
     >
-      {/* Rotating vertical drum strip */}
+      {/* Pure CSS keyframe strip starts at peak velocity on frame 0 (already in motion) */}
       <span
-        className="flex flex-col will-change-transform"
-        style={{
-          transform: rolled
-            ? `translate3d(0, -${finalOffsetEm}em, 0)`
-            : "translate3d(0, 0, 0)",
-          transitionProperty: rolled ? "transform" : "none",
-          transitionDuration: rolled ? `${durationMs}ms` : "0ms",
-          transitionDelay: rolled ? `${delayMs}ms` : "0ms",
-          transitionTimingFunction: "cubic-bezier(0.16, 1, 0.24, 1)",
-        }}
+        key={replayNonce}
+        className="animate-odometer-roll flex flex-col will-change-transform"
+        style={stripStyle}
       >
         {strip.map((digit, index) => {
           const isFinal = index === strip.length - 1;
@@ -114,25 +111,22 @@ function OdometerWheel({
 
 export function AnimatedYear({ year }: AnimatedYearProps) {
   const [replayNonce, setReplayNonce] = useState(0);
-  const [rolled, setRolled] = useState(false);
   const [landed, setLanded] = useState(false);
 
-  // Configure each wheel to spin progressively longer left-to-right,
-  // like an analog RV odometer rolling miles until the final wheel clicks in.
+  // All 4 wheels start rolling immediately at peak velocity (0ms delay),
+  // then decelerate and lock into place left-to-right.
   const wheels = useMemo(() => {
     const chars = year.split("");
     const total = chars.length;
     return chars.map((char, idx) => {
       const isLast = idx === total - 1;
-      const steps = isLast ? 11 : 3 + idx * 2;
-      const durationMs = 950 + idx * 320;
-      const delayMs = idx * 90;
+      const steps = isLast ? 13 : 4 + idx * 2;
+      const durationMs = 850 + idx * 340;
       return {
         idx,
         char,
         steps,
         durationMs,
-        delayMs,
         isAccent: isLast,
       };
     });
@@ -140,7 +134,7 @@ export function AnimatedYear({ year }: AnimatedYearProps) {
 
   const totalAnimMs = useMemo(() => {
     const last = wheels[wheels.length - 1];
-    return last ? last.durationMs + last.delayMs : 0;
+    return last ? last.durationMs : 0;
   }, [wheels]);
 
   useEffect(() => {
@@ -149,30 +143,13 @@ export function AnimatedYear({ year }: AnimatedYearProps) {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     if (prefersReducedMotion) {
-      setRolled(true);
       setLanded(true);
       return;
     }
 
-    setRolled(false);
     setLanded(false);
-
-    let raf1 = 0;
-    let raf2 = 0;
-    let landedTimer: ReturnType<typeof setTimeout> | undefined;
-
-    raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        setRolled(true);
-        landedTimer = setTimeout(() => setLanded(true), totalAnimMs - 180);
-      });
-    });
-
-    return () => {
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
-      if (landedTimer) clearTimeout(landedTimer);
-    };
+    const timer = setTimeout(() => setLanded(true), Math.max(0, totalAnimMs - 220));
+    return () => clearTimeout(timer);
   }, [year, replayNonce, totalAnimMs]);
 
   return (
@@ -203,10 +180,9 @@ export function AnimatedYear({ year }: AnimatedYearProps) {
             targetDigit={w.char}
             steps={w.steps}
             durationMs={w.durationMs}
-            delayMs={w.delayMs}
             isAccent={w.isAccent}
-            rolled={rolled}
             landed={landed}
+            replayNonce={replayNonce}
           />
         ))}
       </span>

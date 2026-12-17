@@ -26,6 +26,28 @@
   }
 }
 
+@keyframes odometer-roll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, var(--odometer-end, 0em), 0);
+  }
+}
+
+.animate-odometer-roll {
+  animation-name: odometer-roll;
+  animation-timing-function: cubic-bezier(0, 0.88, 0.22, 1);
+  animation-fill-mode: both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-odometer-roll {
+    animation: none;
+    transform: translate3d(0, var(--odometer-end, 0em), 0);
+  }
+}
+
 .training-cta {
   width: 100%;
   border-radius: 1rem;
