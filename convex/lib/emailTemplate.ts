@@ -117,7 +117,7 @@ export function renderDementhaEmail(options: DementhaEmailOptions): string {
                       <span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background-color: #59be5c; vertical-align: middle; margin-right: 8px;"></span>DEMENTHA <span style="color: #5c6756;">//</span> <span style="color: #8a9682;">CAMP HQ</span>
                     </td>
                     <td align="right" style="font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #6d7966; white-space: nowrap;">
-                      40&#176;47&#39;N 119&#176;12&#39;W
+                      40&#176;46.6&#39;N 119&#176;12.0&#39;W
                     </td>
                   </tr>
                 </table>

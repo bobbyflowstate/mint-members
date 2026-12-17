@@ -43,7 +43,10 @@ export default function Home() {
             <span className="hidden sm:inline">Camp HQ</span>
           </span>
           <span className="text-[#7c8875]">
-            40°47&apos;N 119°12&apos;W <span className="mx-1.5 text-[#4f594a]">·</span> BRC
+            40°46.6&apos;N 119°12.0&apos;W
+            <span className="hidden sm:inline">
+              <span className="mx-1.5 text-[#4f594a]">·</span> BRC
+            </span>
           </span>
         </div>
       </header>
