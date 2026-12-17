@@ -14,23 +14,31 @@ export function Hero({ content }: HeroProps) {
   return (
     <section className="relative overflow-hidden py-16 sm:py-28">
       {/* Background decoration */}
-      <div className="absolute inset-0 -z-10">
+      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/20 via-transparent to-amber-500/20" />
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[800px] bg-emerald-500/10 rounded-full blur-3xl" />
+
+        {/* Oversized DeMentha mint leaf bleeding off the top-right edge */}
+        <div
+          aria-hidden="true"
+          className="absolute -right-28 -top-10 sm:-right-32 sm:-top-12 lg:-right-28 lg:-top-8 w-[340px] sm:w-[480px] lg:w-[620px] xl:w-[700px] -rotate-12 select-none opacity-25 sm:opacity-35 lg:opacity-45"
+        >
+          <Image
+            src="/logo.png"
+            alt=""
+            width={2794}
+            height={1923}
+            priority
+            sizes="(min-width: 1280px) 700px, (min-width: 1024px) 620px, (min-width: 640px) 480px, 340px"
+            className="h-auto w-full drop-shadow-[0_24px_64px_rgba(16,185,129,0.28)]"
+          />
+        </div>
       </div>
 
       <div className="mx-auto max-w-7xl px-6 lg:px-8">
         <div className="mx-auto max-w-3xl text-center">
-          {/* DeMentha mint leaf emblem + season pill */}
-          <div className="mb-8 flex flex-col items-center gap-4">
-            <Image
-              src="/logo.png"
-              alt={`${content.campName} logo`}
-              width={112}
-              height={76}
-              priority
-              className="h-14 w-auto drop-shadow-[0_6px_24px_rgba(16,185,129,0.28)]"
-            />
+          {/* Season pill */}
+          <div className="mb-8 flex justify-center">
             <div className="relative inline-flex items-center gap-2 rounded-full bg-emerald-500/10 px-4 py-1.5 text-sm leading-6 text-emerald-300 ring-1 ring-emerald-400/35 backdrop-blur-sm">
               <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
               <span className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-200">
@@ -41,12 +49,12 @@ export function Hero({ content }: HeroProps) {
             </div>
           </div>
 
-          {/* Main heading with oversized animated year */}
+          {/* Main heading with oversized split-flap year */}
           <h1 className="font-display text-4xl font-semibold tracking-tight text-white sm:text-6xl leading-[1.08]">
             <span className="block">
               Join {content.campName} at Burning Man
             </span>
-            <span className="mt-3 block">
+            <span className="mt-5 block">
               <AnimatedYear year={content.year} />
             </span>
           </h1>

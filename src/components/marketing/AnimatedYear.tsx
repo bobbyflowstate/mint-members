@@ -6,155 +6,171 @@ interface AnimatedYearProps {
   year: string;
 }
 
-type Phase = "idle-prev" | "deleting" | "typing" | "landed";
+type TileStage = "prev" | "flip-top" | "flip-bottom" | "landed";
 
-function computeYearDiff(year: string) {
-  const numeric = parseInt(year, 10);
-  if (!Number.isFinite(numeric) || numeric <= 1) {
-    return {
-      prevYear: year,
-      prefix: "",
-      deleteCount: 0,
-      newSuffix: year,
-    };
-  }
-
-  const prevYear = String(numeric - 1);
-  let shared = 0;
-  while (
-    shared < prevYear.length &&
-    shared < year.length &&
-    prevYear[shared] === year[shared]
-  ) {
-    shared += 1;
-  }
-
-  return {
-    prevYear,
-    prefix: year.slice(0, shared),
-    deleteCount: prevYear.length - shared,
-    newSuffix: year.slice(shared),
-  };
+interface SplitFlapDigitProps {
+  prevDigit: string;
+  nextDigit: string;
+  shouldFlip: boolean;
+  delayMs: number;
+  replayNonce: number;
 }
 
-export function AnimatedYear({ year }: AnimatedYearProps) {
-  const { prevYear, prefix, deleteCount, newSuffix } = useMemo(
-    () => computeYearDiff(year),
-    [year]
-  );
-
-  const [replayNonce, setReplayNonce] = useState(0);
-  const [displayed, setDisplayed] = useState(prevYear);
-  const [phase, setPhase] = useState<Phase>("idle-prev");
+function SplitFlapDigit({
+  prevDigit,
+  nextDigit,
+  shouldFlip,
+  delayMs,
+  replayNonce,
+}: SplitFlapDigitProps) {
+  const [stage, setStage] = useState<TileStage>(shouldFlip ? "prev" : "landed");
 
   useEffect(() => {
     const prefersReducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    if (prefersReducedMotion || deleteCount === 0) {
-      setDisplayed(year);
-      setPhase("landed");
+    if (!shouldFlip || prefersReducedMotion) {
+      setStage("landed");
       return;
     }
 
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    setDisplayed(prevYear);
-    setPhase("idle-prev");
-
-    let elapsed = 650;
-
-    // Backspace differing trailing digits from previous year (e.g. "2026" -> "202")
-    for (let i = 1; i <= deleteCount; i++) {
-      const nextText = prevYear.slice(0, prevYear.length - i);
-      timers.push(
-        setTimeout(() => {
-          setPhase("deleting");
-          setDisplayed(nextText);
-        }, elapsed)
-      );
-      elapsed += 220;
-    }
-
-    // Brief mechanical pause at the cursor before typing the new year
-    elapsed += 240;
-
-    // Type new trailing digits (e.g. "202" -> "2027")
-    for (let i = 1; i <= newSuffix.length; i++) {
-      const nextText = prefix + newSuffix.slice(0, i);
-      const isFinal = i === newSuffix.length;
-      timers.push(
-        setTimeout(() => {
-          setDisplayed(nextText);
-          setPhase(isFinal ? "landed" : "typing");
-        }, elapsed)
-      );
-      elapsed += 230;
-    }
+    setStage("prev");
+    const t1 = setTimeout(() => setStage("flip-top"), delayMs);
+    const t2 = setTimeout(() => setStage("flip-bottom"), delayMs + 230);
+    const t3 = setTimeout(() => setStage("landed"), delayMs + 520);
 
     return () => {
-      for (const timer of timers) {
-        clearTimeout(timer);
-      }
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
     };
-  }, [year, prevYear, prefix, deleteCount, newSuffix, replayNonce]);
+  }, [shouldFlip, delayMs, replayNonce, prevDigit, nextDigit]);
 
-  const isLanded = phase === "landed";
-  const isTypingOrLanded = phase === "typing" || phase === "landed";
-  const staticPart = displayed.slice(0, prefix.length);
-  const dynamicPart = displayed.slice(prefix.length);
+  const isHighlighted = shouldFlip && (stage === "flip-bottom" || stage === "landed");
+  const topUnderDigit = stage === "prev" ? prevDigit : nextDigit;
+  const bottomUnderDigit = stage === "landed" ? nextDigit : prevDigit;
+
+  const digitColor = (accent: boolean) =>
+    accent
+      ? "bg-gradient-to-b from-emerald-200 via-teal-200 to-amber-300 bg-clip-text text-transparent"
+      : "text-white";
+
+  return (
+    <span
+      className={`relative inline-block h-[1.32em] w-[0.94em] rounded-xl sm:rounded-2xl bg-slate-950/90 shadow-[0_14px_34px_rgba(0,0,0,0.55)] ring-1 transition-all duration-500 [perspective:700px] ${
+        isHighlighted
+          ? "ring-emerald-400/55 shadow-[0_14px_38px_rgba(16,185,129,0.28)]"
+          : "ring-white/15"
+      }`}
+    >
+      {/* Top static half (shows old digit before flip, new digit underneath during/after flip) */}
+      <span className="absolute inset-x-0 top-0 h-1/2 overflow-hidden rounded-t-xl sm:rounded-t-2xl bg-gradient-to-b from-slate-800/95 to-slate-900/95">
+        <span
+          className={`flex h-[200%] w-full items-center justify-center leading-none ${digitColor(
+            shouldFlip && stage !== "prev"
+          )}`}
+        >
+          {topUnderDigit}
+        </span>
+      </span>
+
+      {/* Bottom static half (shows old digit until bottom flap lands, then new digit) */}
+      <span className="absolute inset-x-0 bottom-0 h-1/2 overflow-hidden rounded-b-xl sm:rounded-b-2xl bg-gradient-to-b from-slate-900/95 to-slate-950">
+        <span
+          className={`flex h-[200%] -translate-y-1/2 w-full items-center justify-center leading-none ${digitColor(
+            shouldFlip && stage === "landed"
+          )}`}
+        >
+          {bottomUnderDigit}
+        </span>
+      </span>
+
+      {/* Animated falling top flap (previous digit folding down) */}
+      {stage === "flip-top" && (
+        <span
+          key={`top-${replayNonce}`}
+          className="animate-flap-top absolute inset-x-0 top-0 z-20 h-1/2 overflow-hidden rounded-t-xl sm:rounded-t-2xl bg-gradient-to-b from-slate-800 to-slate-900 shadow-md"
+        >
+          <span className="flex h-[200%] w-full items-center justify-center leading-none text-slate-300">
+            {prevDigit}
+          </span>
+        </span>
+      )}
+
+      {/* Animated unfolding bottom flap (new digit snapping down into place) */}
+      {stage === "flip-bottom" && (
+        <span
+          key={`bottom-${replayNonce}`}
+          className="animate-flap-bottom absolute inset-x-0 bottom-0 z-20 h-1/2 overflow-hidden rounded-b-xl sm:rounded-b-2xl bg-gradient-to-b from-slate-900 to-slate-950 shadow-lg"
+        >
+          <span
+            className={`flex h-[200%] -translate-y-1/2 w-full items-center justify-center leading-none ${digitColor(
+              true
+            )}`}
+          >
+            {nextDigit}
+          </span>
+        </span>
+      )}
+
+      {/* Center mechanical split hinge + subtle side notches */}
+      <span className="pointer-events-none absolute inset-x-0 top-1/2 z-30 h-[2px] -translate-y-1/2 bg-slate-950/95 shadow-[0_1px_0_rgba(255,255,255,0.08)]" />
+      <span className="pointer-events-none absolute left-0 top-1/2 z-30 h-2 w-[3px] -translate-y-1/2 rounded-r bg-slate-700/80" />
+      <span className="pointer-events-none absolute right-0 top-1/2 z-30 h-2 w-[3px] -translate-y-1/2 rounded-l bg-slate-700/80" />
+    </span>
+  );
+}
+
+export function AnimatedYear({ year }: AnimatedYearProps) {
+  const [replayNonce, setReplayNonce] = useState(0);
+
+  const digits = useMemo(() => {
+    const numeric = parseInt(year, 10);
+    const prevYear =
+      Number.isFinite(numeric) && numeric > 1
+        ? String(numeric - 1).padStart(year.length, "0")
+        : year;
+
+    let changedIndex = 0;
+    return year.split("").map((nextDigit, idx) => {
+      const prevDigit = prevYear[idx] ?? nextDigit;
+      const shouldFlip = prevDigit !== nextDigit;
+      const delayMs = 620 + changedIndex * 150;
+      if (shouldFlip) changedIndex += 1;
+      return { idx, prevDigit, nextDigit, shouldFlip, delayMs };
+    });
+  }, [year]);
 
   return (
     <button
       type="button"
       onClick={() => setReplayNonce((n) => n + 1)}
-      title={`Burning Man ${year} — click to replay`}
-      className="group relative inline-flex items-baseline justify-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 rounded-2xl px-3 py-1"
+      title={`Burning Man ${year} — click to flip again`}
+      className="group relative inline-flex items-center justify-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 rounded-2xl p-1"
     >
       <span className="sr-only">{year}</span>
 
-      {/* Ambient mint-gold bloom that lights up once the new year lands */}
+      {/* Soft mint-playa ambient glow behind the departure board */}
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute -inset-x-6 -inset-y-2 rounded-full blur-2xl transition-opacity duration-700 ${
-          isLanded
-            ? "opacity-100 bg-gradient-to-r from-emerald-400/25 via-teal-300/20 to-amber-300/25"
-            : "opacity-0"
-        }`}
+        className="pointer-events-none absolute -inset-x-8 -inset-y-3 rounded-full bg-gradient-to-r from-emerald-500/20 via-teal-400/15 to-amber-400/20 blur-2xl opacity-90 transition-opacity duration-500 group-hover:opacity-100"
       />
 
       <span
         aria-hidden="true"
-        className="relative inline-flex items-baseline font-display font-bold tabular-nums tracking-tight text-7xl sm:text-8xl md:text-9xl leading-none select-none"
+        className="relative inline-flex items-center gap-2 sm:gap-3 font-display font-bold tabular-nums text-6xl sm:text-7xl md:text-8xl select-none"
       >
-        <span
-          className={`transition-colors duration-500 ${
-            isLanded
-              ? "bg-gradient-to-b from-white via-emerald-100 to-emerald-300 bg-clip-text text-transparent"
-              : "text-slate-400"
-          }`}
-        >
-          {staticPart}
-        </span>
-        {dynamicPart && (
-          <span
-            key={`${replayNonce}-${phase}-${dynamicPart}`}
-            className={
-              isTypingOrLanded
-                ? "inline-block animate-year-pop bg-gradient-to-br from-emerald-300 via-teal-200 to-amber-300 bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(52,211,153,0.45)]"
-                : "text-slate-500"
-            }
-          >
-            {dynamicPart}
-          </span>
-        )}
-        <span
-          className={`ml-1.5 inline-block h-[0.78em] w-[0.07em] rounded-full align-baseline transition-colors duration-300 ${
-            isLanded
-              ? "animate-year-caret bg-emerald-300/80 shadow-[0_0_12px_rgba(52,211,153,0.7)]"
-              : "bg-amber-300 shadow-[0_0_14px_rgba(252,211,77,0.8)]"
-          }`}
-        />
+        {digits.map((d) => (
+          <SplitFlapDigit
+            key={`${d.idx}-${year}`}
+            prevDigit={d.prevDigit}
+            nextDigit={d.nextDigit}
+            shouldFlip={d.shouldFlip}
+            delayMs={d.delayMs}
+            replayNonce={replayNonce}
+          />
+        ))}
       </span>
     </button>
   );
