@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { Anybody, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { IBM_Plex_Mono, Plus_Jakarta_Sans, Syne } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 
-const anybody = Anybody({
-  variable: "--font-anybody",
+const syne = Syne({
+  variable: "--font-syne",
   subsets: ["latin"],
   display: "swap",
 });
@@ -60,7 +60,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${anybody.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
+      className={`${syne.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
     >
       <body className="font-sans antialiased min-h-screen bg-gradient-to-b from-slate-900 to-slate-800">
         <Providers>{children}</Providers>
